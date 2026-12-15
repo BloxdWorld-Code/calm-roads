@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getAsphaltTexture, getRoadPoint, getRoadTangent, getTerrainHeight } from '../utils/procedural';
+import { BiomeType, getActiveBiome, getBiomeColor } from '../utils/biomes';
 
 const CHUNK_LENGTH = 200;
 const CHUNK_WIDTH = 900;
@@ -9,9 +10,13 @@ const SEGMENTS_Z = 60;
 const SEGMENTS_X = 80;
 const RENDER_DISTANCE = 8;
 
-const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
+const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = ({
+  chunkIndex,
+  selectedBiome,
+}) => {
   const startZ = -chunkIndex * CHUNK_LENGTH;
   const asphaltTex = useMemo(() => getAsphaltTexture(), []);
+  const biome = useMemo(() => getActiveBiome(selectedBiome, startZ), [selectedBiome, startZ]);
 
   const { roadGeo, lineGeo, terrainGeo, treeMatrices, postMatrices } = useMemo(() => {
     const roadPositions: number[] = [];
@@ -83,13 +88,13 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
     lGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
     lGeo.setIndex(lineIndices);
     lGeo.computeVertexNormals();
+
     const tGeo = new THREE.PlaneGeometry(CHUNK_WIDTH, CHUNK_LENGTH, SEGMENTS_X, SEGMENTS_Z);
     tGeo.rotateX(-Math.PI / 2);
     const posAttr = tGeo.attributes.position;
     const colors: number[] = [];
 
     for (let i = 0; i < posAttr.count; i++) {
-      // Keep original Z direction so triangle normals stay pointing UP (+Y)
       const localZ = posAttr.getZ(i) - CHUNK_LENGTH / 2;
       const worldZ = startZ + localZ;
       const roadCenter = getRoadPoint(worldZ);
@@ -99,20 +104,15 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
       posAttr.setXYZ(i, worldX, worldY, worldZ);
 
       const dist = Math.abs(worldX - roadCenter.x);
-      if (dist < 10.5) {
-        colors.push(0.27, 0.31, 0.21);
-      } else if (worldY > 38) {
-        colors.push(0.46, 0.47, 0.5);
-      } else {
-        const tint = (Math.sin(worldX * 0.05) + 1) * 0.03;
-        colors.push(0.15 + tint, 0.29 + tint, 0.14);
-      }
+      const col = getBiomeColor(biome, dist, worldY, worldX);
+      colors.push(col.r, col.g, col.b);
     }
     tGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     tGeo.computeVertexNormals();
 
     const trees: THREE.Matrix4[] = [];
-    for (let t = 0; t < 200; t++) {
+    const propCount = biome.id === 'desert' ? 95 : 190;
+    for (let t = 0; t < propCount; t++) {
       const randZ = startZ - ((t * 73.13) % CHUNK_LENGTH);
       const roadCenter = getRoadPoint(randZ);
       const side = t % 2 === 0 ? 1 : -1;
@@ -131,7 +131,7 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
     }
 
     return { roadGeo: rGeo, lineGeo: lGeo, terrainGeo: tGeo, treeMatrices: trees, postMatrices: posts };
-  }, [startZ]);
+  }, [startZ, biome]);
 
   const foliageLowRef = useRef<THREE.InstancedMesh>(null);
   const foliageHighRef = useRef<THREE.InstancedMesh>(null);
@@ -155,6 +155,9 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
     }
   }, [treeMatrices, postMatrices]);
 
+  const foliageHex = new THREE.Color(...biome.foliageColor);
+  const trunkHex = new THREE.Color(...biome.trunkColor);
+
   return (
     <group>
       <mesh geometry={roadGeo} receiveShadow>
@@ -176,19 +179,36 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
         </instancedMesh>
       )}
 
-      {treeMatrices.length > 0 && (
+      {treeMatrices.length > 0 && biome.id !== 'desert' && (
         <>
           <instancedMesh ref={trunkRef} args={[undefined, undefined, treeMatrices.length]} castShadow>
             <cylinderGeometry args={[0.24, 0.42, 2.6, 6]} />
-            <meshStandardMaterial color="#3b2313" roughness={0.9} />
+            <meshStandardMaterial color={trunkHex} roughness={0.9} />
           </instancedMesh>
           <instancedMesh ref={foliageLowRef} args={[undefined, undefined, treeMatrices.length]} castShadow>
             <coneGeometry args={[2.3, 5.2, 7]} />
-            <meshStandardMaterial color="#142d17" roughness={0.85} />
+            <meshStandardMaterial color={foliageHex} roughness={0.85} />
           </instancedMesh>
           <instancedMesh ref={foliageHighRef} args={[undefined, undefined, treeMatrices.length]} position={[0, 2.2, 0]} castShadow>
             <coneGeometry args={[1.65, 4.5, 7]} />
-            <meshStandardMaterial color="#1b3b1e" roughness={0.82} />
+            <meshStandardMaterial color={foliageHex} roughness={0.82} />
+          </instancedMesh>
+        </>
+      )}
+
+      {treeMatrices.length > 0 && biome.id === 'desert' && (
+        <>
+          <instancedMesh ref={trunkRef} args={[undefined, undefined, treeMatrices.length]} castShadow>
+            <cylinderGeometry args={[0.38, 0.44, 4.4, 8]} />
+            <meshStandardMaterial color={foliageHex} roughness={0.85} />
+          </instancedMesh>
+          <instancedMesh ref={foliageLowRef} args={[undefined, undefined, treeMatrices.length]} position={[0.55, 1.4, 0]} castShadow>
+            <boxGeometry args={[0.85, 0.35, 0.35]} />
+            <meshStandardMaterial color={foliageHex} roughness={0.85} />
+          </instancedMesh>
+          <instancedMesh ref={foliageHighRef} args={[undefined, undefined, treeMatrices.length]} position={[0.85, 2.1, 0]} castShadow>
+            <cylinderGeometry args={[0.22, 0.24, 1.4, 7]} />
+            <meshStandardMaterial color={foliageHex} roughness={0.85} />
           </instancedMesh>
         </>
       )}
@@ -196,7 +216,10 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
   );
 };
 
-export const WorldGenerator: React.FC<{ carZ: number }> = ({ carZ }) => {
+export const WorldGenerator: React.FC<{ carZ: number; selectedBiome: BiomeType }> = ({
+  carZ,
+  selectedBiome,
+}) => {
   const [currentChunk, setCurrentChunk] = useState(0);
 
   useFrame(() => {
@@ -206,7 +229,7 @@ export const WorldGenerator: React.FC<{ carZ: number }> = ({ carZ }) => {
 
   const chunks = [];
   for (let i = currentChunk - 4; i <= currentChunk + RENDER_DISTANCE; i++) {
-    chunks.push(<WorldChunk key={i} chunkIndex={i} />);
+    chunks.push(<WorldChunk key={`${i}-${selectedBiome}`} chunkIndex={i} selectedBiome={selectedBiome} />);
   }
 
   return <group>{chunks}</group>;
