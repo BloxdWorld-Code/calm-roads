@@ -32,8 +32,8 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
       const leftEdge = center.clone().addScaledVector(right, -roadWidth);
       const rightEdge = center.clone().addScaledVector(right, roadWidth);
 
-      roadPositions.push(leftEdge.x, leftEdge.y + 0.03, leftEdge.z);
-      roadPositions.push(rightEdge.x, rightEdge.y + 0.03, rightEdge.z);
+      roadPositions.push(leftEdge.x, leftEdge.y + 0.04, leftEdge.z);
+      roadPositions.push(rightEdge.x, rightEdge.y + 0.04, rightEdge.z);
       roadUVs.push(0, i * 0.5, 1, i * 0.5);
 
       if (i % 3 === 0) {
@@ -57,10 +57,10 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
 
         const base = linePositions.length / 3;
         linePositions.push(
-          l1.x, l1.y + 0.055, l1.z,
-          r1.x, r1.y + 0.055, r1.z,
-          l2.x, l2.y + 0.055, l2.z,
-          r2.x, r2.y + 0.055, r2.z
+          l1.x, l1.y + 0.065, l1.z,
+          r1.x, r1.y + 0.065, r1.z,
+          l2.x, l2.y + 0.065, l2.z,
+          r2.x, r2.y + 0.065, r2.z
         );
         lineIndices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
       }
@@ -89,8 +89,9 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
     const colors: number[] = [];
 
     for (let i = 0; i < posAttr.count; i++) {
-      const normalizedZ = (posAttr.getZ(i) + CHUNK_LENGTH / 2) / CHUNK_LENGTH;
-      const worldZ = startZ - normalizedZ * CHUNK_LENGTH;
+      // Keep original Z direction so triangle normals stay pointing UP (+Y)
+      const localZ = posAttr.getZ(i) - CHUNK_LENGTH / 2;
+      const worldZ = startZ + localZ;
       const roadCenter = getRoadPoint(worldZ);
       const worldX = posAttr.getX(i) + roadCenter.x;
       const worldY = getTerrainHeight(worldX, worldZ);
@@ -165,7 +166,7 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
       </mesh>
 
       <mesh geometry={terrainGeo} receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.95} flatShading />
+        <meshStandardMaterial vertexColors roughness={0.95} flatShading side={THREE.DoubleSide} />
       </mesh>
 
       {postMatrices.length > 0 && (
