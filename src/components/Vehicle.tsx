@@ -256,19 +256,22 @@ export const Vehicle: React.FC<VehicleProps> = ({
 
     const avgY = (yFL + yFR + yRL + yRR) * 0.25;
     const supportY = Math.max(avgY, yCenter);
-    s.pos.y = THREE.MathUtils.lerp(s.pos.y, supportY + 0.52, dt * 24);
+    s.pos.y = THREE.MathUtils.lerp(s.pos.y, supportY + 0.52, dt * 18);
 
     const frontAvg = (yFL + yFR) * 0.5;
     const rearAvg = (yRL + yRR) * 0.5;
     const leftAvg = (yFL + yRL) * 0.5;
     const rightAvg = (yFR + yRR) * 0.5;
 
-    const pitch = Math.atan2(frontAvg - rearAvg, 2.9);
-    const terrainRoll = Math.atan2(leftAvg - rightAvg, 1.96);
+    const targetPitch = Math.atan2(frontAvg - rearAvg, 2.9);
+    const targetRoll = Math.atan2(leftAvg - rightAvg, 1.96);
 
     if (carRef.current) {
       carRef.current.position.copy(s.pos);
-      carRef.current.rotation.set(pitch, s.heading, terrainRoll);
+      carRef.current.rotation.order = 'YXZ';
+      carRef.current.rotation.y = s.heading;
+      carRef.current.rotation.x = THREE.MathUtils.lerp(carRef.current.rotation.x, targetPitch, dt * 12);
+      carRef.current.rotation.z = THREE.MathUtils.lerp(carRef.current.rotation.z, targetRoll, dt * 12);
     }
 
     if (bodyRef.current) {
