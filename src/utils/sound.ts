@@ -165,6 +165,27 @@ class CalmSoundEngine {
     osc.start(now);
     osc.stop(now + 0.04);
   }
+  public playCollisionBump(intensity: number) {
+    if (!this.isInitialized || !this.ctx || !this.masterGain || this.isMuted) return;
+    const now = this.ctx.currentTime;
+    const vol = Math.min(Math.max(intensity, 0.15), 0.7);
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(125, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.18);
+
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
 
   public setMuted(muted: boolean) {
     this.isMuted = muted;
