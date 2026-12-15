@@ -171,7 +171,7 @@ export function App() {
   };
 
   const cycleCamera = () => {
-    const order: CameraMode[] = ['chase', 'hood', 'orbit'];
+    const order: Array<CameraMode> = ['chase', 'hood', 'orbit'];
     setGameState((prev) => ({
       ...prev,
       cameraMode: order[(order.indexOf(prev.cameraMode) + 1) % order.length],
@@ -179,7 +179,7 @@ export function App() {
   };
 
   const cycleVehicle = () => {
-    const order: VehicleType = ['coupe', 'van', 'pickup'];
+    const order: Array<VehicleType> = ['coupe', 'van', 'pickup'];
     setGameState((prev) => ({
       ...prev,
       vehicle: order[(order.indexOf(prev.vehicle) + 1) % order.length],
@@ -187,12 +187,15 @@ export function App() {
   };
 
   const cycleBiome = () => {
-    const order: BiomeType = ['auto', 'forest', 'desert', 'snow'];
+    const order: Array<BiomeType> = ['auto', 'forest', 'desert', 'snow'];
     setGameState((prev) => ({
       ...prev,
       biome: order[(order.indexOf(prev.biome) + 1) % order.length],
     }));
   };
+
+  const times: Array<TimeOfDay> = ['morning', 'sunset', 'night'];
+  const weathers: Array<WeatherType> = ['clear', 'foggy', 'rain'];
 
   return (
     <div className="relative w-full h-full select-none font-sans text-white">
@@ -240,7 +243,7 @@ export function App() {
             <div className="w-px h-5 bg-white/15 mx-1" />
 
             {/* Time of Day */}
-            {(['morning', 'sunset', 'night'] as TimeOfDay).map((t) => (
+            {times.map((t) => (
               <button
                 key={t}
                 onClick={() => setGameState((p) => ({ ...p, timeOfDay: t }))}
@@ -256,7 +259,7 @@ export function App() {
             <div className="w-px h-5 bg-white/15 mx-1" />
 
             {/* Weather */}
-            {(['clear', 'foggy', 'rain'] as WeatherType).map((w) => (
+            {weathers.map((w) => (
               <button
                 key={w}
                 onClick={() => setGameState((p) => ({ ...p, weather: w }))}
