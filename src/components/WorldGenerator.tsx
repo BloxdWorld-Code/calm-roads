@@ -4,10 +4,10 @@ import * as THREE from 'three';
 import { getAsphaltTexture, getRoadPoint, getRoadTangent, getTerrainHeight } from '../utils/procedural';
 
 const CHUNK_LENGTH = 200;
-const CHUNK_WIDTH = 440;
-const SEGMENTS_Z = 56;
-const SEGMENTS_X = 68;
-const RENDER_DISTANCE = 4;
+const CHUNK_WIDTH = 900;
+const SEGMENTS_Z = 60;
+const SEGMENTS_X = 80;
+const RENDER_DISTANCE = 8;
 
 const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
   const startZ = -chunkIndex * CHUNK_LENGTH;
@@ -32,13 +32,12 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
       const leftEdge = center.clone().addScaledVector(right, -roadWidth);
       const rightEdge = center.clone().addScaledVector(right, roadWidth);
 
-      roadPositions.push(leftEdge.x, leftEdge.y, leftEdge.z);
-      roadPositions.push(rightEdge.x, rightEdge.y, rightEdge.z);
+      roadPositions.push(leftEdge.x, leftEdge.y + 0.03, leftEdge.z);
+      roadPositions.push(rightEdge.x, rightEdge.y + 0.03, rightEdge.z);
       roadUVs.push(0, i * 0.5, 1, i * 0.5);
 
-      // Guardrail posts on sharper curves
       if (i % 3 === 0) {
-        [-roadWidth - 0.6, roadWidth + 0.6].forEach((offset) => {
+        [-roadWidth - 0.55, roadWidth + 0.55].forEach((offset) => {
           const pPos = center.clone().addScaledVector(right, offset);
           dummy.position.set(pPos.x, pPos.y + 0.45, pPos.z);
           dummy.rotation.set(0, Math.atan2(-tangent.x, -tangent.z), 0);
@@ -48,7 +47,6 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
         });
       }
 
-      // Dashed yellow center line
       if (i % 4 < 2 && i < SEGMENTS_Z) {
         const zNext = startZ - ((i + 1) / SEGMENTS_Z) * CHUNK_LENGTH;
         const cNext = getRoadPoint(zNext);
@@ -59,10 +57,10 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
 
         const base = linePositions.length / 3;
         linePositions.push(
-          l1.x, l1.y + 0.025, l1.z,
-          r1.x, r1.y + 0.025, r1.z,
-          l2.x, l2.y + 0.025, l2.z,
-          r2.x, r2.y + 0.025, r2.z
+          l1.x, l1.y + 0.055, l1.z,
+          r1.x, r1.y + 0.055, r1.z,
+          l2.x, l2.y + 0.055, l2.z,
+          r2.x, r2.y + 0.055, r2.z
         );
         lineIndices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
       }
@@ -85,16 +83,14 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
     lGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
     lGeo.setIndex(lineIndices);
     lGeo.computeVertexNormals();
-
-    // Terrain Geometry
     const tGeo = new THREE.PlaneGeometry(CHUNK_WIDTH, CHUNK_LENGTH, SEGMENTS_X, SEGMENTS_Z);
     tGeo.rotateX(-Math.PI / 2);
     const posAttr = tGeo.attributes.position;
     const colors: number[] = [];
 
     for (let i = 0; i < posAttr.count; i++) {
-      const localZ = posAttr.getZ(i) - CHUNK_LENGTH / 2;
-      const worldZ = startZ + localZ;
+      const normalizedZ = (posAttr.getZ(i) + CHUNK_LENGTH / 2) / CHUNK_LENGTH;
+      const worldZ = startZ - normalizedZ * CHUNK_LENGTH;
       const roadCenter = getRoadPoint(worldZ);
       const worldX = posAttr.getX(i) + roadCenter.x;
       const worldY = getTerrainHeight(worldX, worldZ);
@@ -107,24 +103,23 @@ const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
       } else if (worldY > 38) {
         colors.push(0.46, 0.47, 0.5);
       } else {
-        const tint = ((Math.sin(worldX * 0.05) + 1) * 0.03);
+        const tint = (Math.sin(worldX * 0.05) + 1) * 0.03;
         colors.push(0.15 + tint, 0.29 + tint, 0.14);
       }
     }
     tGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     tGeo.computeVertexNormals();
 
-    // Instanced Trees
     const trees: THREE.Matrix4[] = [];
-    for (let t = 0; t < 160; t++) {
+    for (let t = 0; t < 200; t++) {
       const randZ = startZ - ((t * 73.13) % CHUNK_LENGTH);
       const roadCenter = getRoadPoint(randZ);
       const side = t % 2 === 0 ? 1 : -1;
-      const offset = 14.5 + ((t * 31.7) % 165);
+      const offset = 16 + ((t * 31.7) % 360);
       const worldX = roadCenter.x + side * offset;
       const worldY = getTerrainHeight(worldX, randZ);
 
-      if (worldY < 35) {
+      if (worldY < 36) {
         dummy.position.set(worldX, worldY, randZ);
         const scale = 0.85 + ((t * 17) % 10) * 0.13;
         dummy.scale.set(scale, scale * 1.25, scale);
@@ -209,10 +204,9 @@ export const WorldGenerator: React.FC<{ carZ: number }> = ({ carZ }) => {
   });
 
   const chunks = [];
-  for (let i = currentChunk - 1; i <= currentChunk + RENDER_DISTANCE; i++) {
+  for (let i = currentChunk - 4; i <= currentChunk + RENDER_DISTANCE; i++) {
     chunks.push(<WorldChunk key={i} chunkIndex={i} />);
   }
 
   return <group>{chunks}</group>;
 };
-
