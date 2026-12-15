@@ -10,22 +10,33 @@ import {
   getTerrainHeight,
 } from '../utils/procedural';
 import { CamperVanBody, PickupTruckBody } from './Van';
+import { soundEngine } from '../utils/sound';
+
+export interface VirtualInputs {
+  steer: number;
+  throttle: boolean;
+  brake: boolean;
+}
 
 interface VehicleProps {
   autoDrive: boolean;
+  paused: boolean;
   cameraMode: CameraMode;
   timeOfDay: TimeOfDay;
   vehicleType: VehicleType;
   paintColor: string;
-  onUpdateTelemetry: (speedKmh: number, distanceKm: number, z: number) => void;
+  virtualInputs: React.MutableRefObject<VirtualInputs>;
+  onUpdateTelemetry: (speedKmh: number, distanceKm: number, x: number, z: number, heading: number) => void;
 }
 
 export const Vehicle: React.FC<VehicleProps> = ({
   autoDrive,
+  paused,
   cameraMode,
   timeOfDay,
   vehicleType,
   paintColor,
+  virtualInputs,
   onUpdateTelemetry,
 }) => {
   const carRef = useRef<THREE.Group>(null);
@@ -33,6 +44,8 @@ export const Vehicle: React.FC<VehicleProps> = ({
   const wheelRefs = useRef<(THREE.Group | null)[]>([]);
   const steerPivotRefs = useRef<(THREE.Group | null)[]>([]);
   const [braking, setBraking] = useState(false);
+  const [blinkerMode, setBlinkerMode] = useState<'none' | 'left' | 'right'>('none');
+  const [blinkOn, setBlinkOn] = useState(false);
   const { camera } = useThree();
 
   const leftLightTarget = useMemo(() => {
@@ -53,7 +66,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
     const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
     const lanePos = road.clone().addScaledVector(right, 2.2);
     return {
-      pos: new THREE.Vector3(lanePos.x, lanePos.y + 0.44, 0),
+      pos: new THREE.Vector3(lanePos.x, lanePos.y + 0.52, 0),
       heading: Math.atan2(-tangent.x, -tangent.z),
     };
   }, []);
@@ -67,6 +80,23 @@ export const Vehicle: React.FC<VehicleProps> = ({
     distance: 0,
     keys: { w: false, a: false, s: false, d: false, space: false },
   });
+
+  // Blinker relay timer + Web Audio tick-tock
+  useEffect(() => {
+    if (blinkerMode === 'none') {
+      setBlinkOn(false);
+      return;
+    }
+    setBlinkOn(true);
+    soundEngine.playBlinkerTick(true);
+    let active = true;
+    const interval = setInterval(() => {
+      active = !active;
+      setBlinkOn(active);
+      soundEngine.playBlinkerTick(active);
+    }, 420);
+    return () => clearInterval(interval);
+  }, [blinkerMode]);
 
   useEffect(() => {
     camera.position.set(
@@ -87,7 +117,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
       const lanePos = roadCenter.clone().addScaledVector(right, 2.2);
 
-      state.current.pos.set(lanePos.x, lanePos.y + 0.44, z);
+      state.current.pos.set(lanePos.x, lanePos.y + 0.52, z);
       state.current.heading = Math.atan2(-tangent.x, -tangent.z);
       state.current.speed = 0;
       state.current.steerAngle = 0;
@@ -101,6 +131,14 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (k === 'd' || e.key === 'ArrowRight') state.current.keys.d = val;
       if (e.code === 'Space') state.current.keys.space = val;
       if (k === 'r' && val) resetToRoad();
+      if (k === 'q' && val) {
+        soundEngine.init();
+        setBlinkerMode((prev) => (prev === 'left' ? 'none' : 'left'));
+      }
+      if (k === 'e' && val) {
+        soundEngine.init();
+        setBlinkerMode((prev) => (prev === 'right' ? 'none' : 'right'));
+      }
     };
 
     const down = (e: KeyboardEvent) => setKey(e, true);
@@ -114,8 +152,11 @@ export const Vehicle: React.FC<VehicleProps> = ({
   }, [camera]);
 
   useFrame((_, rawDelta) => {
+    if (paused) return;
+
     const dt = Math.min(rawDelta, 0.05);
     const s = state.current;
+    const vIn = virtualInputs.current;
     const maxSpeed = vehicleType === 'coupe' ? 36 : vehicleType === 'pickup' ? 32 : 29;
 
     if (autoDrive) {
@@ -134,18 +175,20 @@ export const Vehicle: React.FC<VehicleProps> = ({
       s.speed = THREE.MathUtils.lerp(s.speed, 24, dt * 1.5);
       if (braking) setBraking(false);
     } else {
-      const isBrakingNow = s.keys.s || s.keys.space;
-      if (isBrakingNow !== braking) setBraking(isBrakingNow);
+      const throttleActive = s.keys.w || vIn.throttle;
+      const brakeActive = s.keys.s || s.keys.space || vIn.brake;
+      if (brakeActive !== braking) setBraking(brakeActive);
 
-      if (s.keys.w) s.speed += 14.5 * dt;
-      else if (s.keys.s) s.speed -= 24 * dt;
+      if (throttleActive) s.speed += 14.5 * dt;
+      else if (s.keys.s || vIn.brake) s.speed -= 24 * dt;
       else s.speed *= Math.pow(0.86, dt);
 
       if (s.keys.space) s.speed *= Math.pow(0.12, dt);
       s.speed = THREE.MathUtils.clamp(s.speed, -10, maxSpeed);
 
-      const targetSteer = (s.keys.a ? 1 : 0) - (s.keys.d ? 1 : 0);
-      s.steerAngle = THREE.MathUtils.lerp(s.steerAngle, targetSteer * 0.45, dt * 7);
+      const keySteer = (s.keys.a ? 1 : 0) - (s.keys.d ? 1 : 0);
+      const combinedSteer = Math.abs(vIn.steer) > 0.02 ? vIn.steer : keySteer;
+      s.steerAngle = THREE.MathUtils.lerp(s.steerAngle, combinedSteer * 0.45, dt * 7);
     }
 
     const turnFactor = Math.min(Math.abs(s.speed) / 8, 1) * Math.sign(s.speed);
@@ -156,18 +199,36 @@ export const Vehicle: React.FC<VehicleProps> = ({
     s.distance += Math.abs(s.speed) * dt;
     s.wheelSpin -= (s.speed * dt) / 0.36;
 
-    const groundY = getTerrainHeight(s.pos.x, s.pos.z);
-    s.pos.y = THREE.MathUtils.lerp(s.pos.y, groundY + 0.44, dt * 20);
+    // 4-Wheel Ground Contact Sampling to prevent clipping into hill crests
+    const cosH = Math.cos(s.heading);
+    const sinH = Math.sin(s.heading);
+    const sampleWheelY = (lx: number, lz: number) => {
+      const wx = s.pos.x + lx * cosH + lz * sinH;
+      const wz = s.pos.z - lx * sinH + lz * cosH;
+      return getTerrainHeight(wx, wz);
+    };
 
-    const frontSample = getTerrainHeight(
-      s.pos.x - Math.sin(s.heading) * 2.1,
-      s.pos.z - Math.cos(s.heading) * 2.1
-    );
-    const pitch = Math.atan2(frontSample - groundY, 2.1);
+    const yFL = sampleWheelY(-0.98, -1.45);
+    const yFR = sampleWheelY(0.98, -1.45);
+    const yRL = sampleWheelY(-0.98, 1.45);
+    const yRR = sampleWheelY(0.98, 1.45);
+    const yCenter = getTerrainHeight(s.pos.x, s.pos.z);
+
+    const avgY = (yFL + yFR + yRL + yRR) * 0.25;
+    const supportY = Math.max(avgY, yCenter);
+    s.pos.y = THREE.MathUtils.lerp(s.pos.y, supportY + 0.52, dt * 24);
+
+    const frontAvg = (yFL + yFR) * 0.5;
+    const rearAvg = (yRL + yRR) * 0.5;
+    const leftAvg = (yFL + yRL) * 0.5;
+    const rightAvg = (yFR + yRR) * 0.5;
+
+    const pitch = Math.atan2(frontAvg - rearAvg, 2.9);
+    const terrainRoll = Math.atan2(leftAvg - rightAvg, 1.96);
 
     if (carRef.current) {
       carRef.current.position.copy(s.pos);
-      carRef.current.rotation.set(pitch, s.heading, 0);
+      carRef.current.rotation.set(pitch, s.heading, terrainRoll);
     }
 
     if (bodyRef.current) {
@@ -185,18 +246,23 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (wheel) wheel.rotation.x = s.wheelSpin;
     });
 
+    // Ground-Clamped Chase Camera so hills never block or clip the camera
     if (cameraMode === 'chase') {
       const idealOffset = new THREE.Vector3(
         Math.sin(s.heading) * 7.2,
-        vehicleType === 'van' ? 2.9 : 2.5,
+        vehicleType === 'van' ? 2.95 : 2.55,
         Math.cos(s.heading) * 7.2
       );
-      camera.position.lerp(s.pos.clone().add(idealOffset), dt * 8);
+      const targetCamPos = s.pos.clone().add(idealOffset);
+      const camGroundY = getTerrainHeight(targetCamPos.x, targetCamPos.z);
+      targetCamPos.y = Math.max(targetCamPos.y, camGroundY + 1.85);
+
+      camera.position.lerp(targetCamPos, dt * 9);
       camera.lookAt(
-        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 12, 1.2, -Math.cos(s.heading) * 12))
+        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 12, 1.25, -Math.cos(s.heading) * 12))
       );
     } else if (cameraMode === 'hood') {
-      const hoodHeight = vehicleType === 'van' ? 1.45 : 1.15;
+      const hoodHeight = vehicleType === 'van' ? 1.48 : 1.18;
       camera.position.copy(
         s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 0.65, hoodHeight, -Math.cos(s.heading) * 0.65))
       );
@@ -205,9 +271,11 @@ export const Vehicle: React.FC<VehicleProps> = ({
       );
     }
 
-    onUpdateTelemetry(Math.abs(Math.round(s.speed * 3.6)), s.distance / 1000, s.pos.z);
+    onUpdateTelemetry(Math.abs(Math.round(s.speed * 3.6)), s.distance / 1000, s.pos.x, s.pos.z, s.heading);
   });
   const headlightsOn = timeOfDay === 'night' || timeOfDay === 'sunset';
+  const leftBlinkerLit = blinkerMode === 'left' && blinkOn;
+  const rightBlinkerLit = blinkerMode === 'right' && blinkOn;
 
   const wheelConfigs = [
     { pos: [-0.98, 0.14, -1.38] as [number, number, number], front: true },
@@ -269,6 +337,24 @@ export const Vehicle: React.FC<VehicleProps> = ({
             ))}
           </>
         )}
+
+        {/* Amber Turn Signal Blinker Bulbs (Front & Rear Corners on all vehicles) */}
+        <mesh position={[-0.94, 0.42, -2.22]}>
+          <boxGeometry args={[0.14, 0.1, 0.06]} />
+          <meshBasicMaterial color={leftBlinkerLit ? '#fbbf24' : '#78350f'} />
+        </mesh>
+        <mesh position={[-0.94, 0.46, 2.22]}>
+          <boxGeometry args={[0.14, 0.1, 0.06]} />
+          <meshBasicMaterial color={leftBlinkerLit ? '#fbbf24' : '#78350f'} />
+        </mesh>
+        <mesh position={[0.94, 0.42, -2.22]}>
+          <boxGeometry args={[0.14, 0.1, 0.06]} />
+          <meshBasicMaterial color={rightBlinkerLit ? '#fbbf24' : '#78350f'} />
+        </mesh>
+        <mesh position={[0.94, 0.46, 2.22]}>
+          <boxGeometry args={[0.14, 0.1, 0.06]} />
+          <meshBasicMaterial color={rightBlinkerLit ? '#fbbf24' : '#78350f'} />
+        </mesh>
 
         {headlightsOn && (
           <>
