@@ -376,6 +376,7 @@ export function App() {
                 <Compass size={16} />
                 <span>{gameState.autoDrive ? 'Auto-Drive ON' : 'Auto-Drive'}</span>
               </button>
+                       </button>
             </div>
           </div>
         </div>
