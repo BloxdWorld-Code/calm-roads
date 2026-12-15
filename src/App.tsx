@@ -1,0 +1,229 @@
+import React, { useState, useCallback, useMemo, useRef } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { OrbitControls, Sky, Stars } from '@react-three/drei';
+import { Sun, Sunset, Moon, CloudRain, CloudFog, Sparkles, Compass, Video } from 'lucide-react';
+import * as THREE from 'three';
+import { WorldGenerator } from './components/WorldGenerator';
+import { Vehicle } from './components/Vehicle';
+import { CameraMode, GameState, TimeOfDay, WeatherType } from './utils/procedural';
+
+const RainSystem: React.FC<{ carZ: number }> = ({ carZ }) => {
+  const ref = useRef<THREE.Points>(null);
+  const count = 2800;
+
+  const positions = useMemo(() => {
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      arr[i * 3] = (Math.random() - 0.5) * 140;
+      arr[i * 3 + 1] = Math.random() * 45;
+      arr[i * 3 + 2] = (Math.random() - 0.5) * 140;
+    }
+    return arr;
+  }, []);
+
+  useFrame((_, delta) => {
+    if (!ref.current) return;
+    const pos = ref.current.geometry.attributes.position.array as Float32Array;
+    for (let i = 0; i < count; i++) {
+      pos[i * 3 + 1] -= 48 * delta;
+      if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 45;
+    }
+    ref.current.geometry.attributes.position.needsUpdate = true;
+    ref.current.position.z = carZ;
+  });
+
+  return (
+    <points ref={ref}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
+      </bufferGeometry>
+      <pointsMaterial color="#cbd5e1" size={0.18} transparent opacity={0.55} />
+    </points>
+  );
+};
+
+const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: number }> = ({
+  timeOfDay,
+  weather,
+  carZ,
+}) => {
+  const env = useMemo(() => {
+    if (timeOfDay === 'sunset') {
+      return {
+        sunPos: [100, 7, -100] as [number, number, number],
+        ambient: 0.45,
+        dirIntensity: 1.9,
+        dirColor: '#fb923c',
+        fogColor: weather === 'foggy' ? '#9a5b46' : '#c26d53',
+      };
+    }
+    if (timeOfDay === 'night') {
+      return {
+        sunPos: [-50, -20, -100] as [number, number, number],
+        ambient: 0.24,
+        dirIntensity: 0.35,
+        dirColor: '#60a5fa',
+        fogColor: '#090d16',
+      };
+    }
+    return {
+      sunPos: [60, 80, -60] as [number, number, number],
+      ambient: 0.65,
+      dirIntensity: 2.2,
+      dirColor: '#fffbeb',
+      fogColor: weather === 'foggy' ? '#cbd5e1' : '#bae6fd',
+    };
+  }, [timeOfDay, weather]);
+
+  const fogDensity = weather === 'foggy' ? 0.014 : weather === 'rain' ? 0.0085 : 0.0032;
+
+  return (
+    <>
+      <color attach="background" args={[env.fogColor]} />
+      <fogExp2 attach="fog" args={[env.fogColor, fogDensity]} />
+      <ambientLight intensity={env.ambient} />
+      <directionalLight
+        position={[env.sunPos[0], env.sunPos[1], carZ + env.sunPos[2]]}
+        intensity={env.dirIntensity}
+        color={env.dirColor}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+      />
+      {timeOfDay !== 'night' ? (
+        <Sky
+          sunPosition={env.sunPos}
+          turbidity={weather === 'clear' ? 4 : 10}
+          rayleigh={timeOfDay === 'sunset' ? 3.2 : 1}
+        />
+      ) : (
+        <Stars radius={220} depth={50} count={4500} factor={4} fade />
+      )}
+      {weather === 'rain' && <RainSystem carZ={carZ} />}
+    </>
+  );
+};
+
+export function App() {
+  const [carZ, setCarZ] = useState(0);
+  const [gameState, setGameState] = useState<GameState>({
+    speed: 0,
+    distance: 0,
+    autoDrive: false,
+    timeOfDay: 'sunset',
+    weather: 'clear',
+    cameraMode: 'chase',
+  });
+
+  const handleTelemetry = useCallback((speed: number, distance: number, z: number) => {
+    setCarZ(z);
+    setGameState((prev) =>
+      prev.speed === speed && Math.abs(prev.distance - distance) < 0.05
+        ? prev
+        : { ...prev, speed, distance }
+    );
+  }, []);
+
+  const cycleCamera = () => {
+    const order: CameraMode[] = ['chase', 'hood', 'orbit'];
+    setGameState((prev) => ({
+      ...prev,
+      cameraMode: order[(order.indexOf(prev.cameraMode) + 1) % order.length],
+    }));
+  };
+
+  return (
+    <div className="relative w-full h-full select-none font-sans text-white">
+      <Canvas shadows dpr={[1, 2]} camera={{ fov: 60, near: 0.2, far: 1000, position: [0, 3, 8] }}>
+        <Atmosphere timeOfDay={gameState.timeOfDay} weather={gameState.weather} carZ={carZ} />
+        <WorldGenerator carZ={carZ} />
+        <Vehicle
+          autoDrive={gameState.autoDrive}
+          cameraMode={gameState.cameraMode}
+          timeOfDay={gameState.timeOfDay}
+          onUpdateTelemetry={handleTelemetry}
+        />
+        {gameState.cameraMode === 'orbit' && <OrbitControls />}
+      </Canvas>
+
+      {/* Glassmorphic HUD */}
+      <div className="pointer-events-none fixed inset-0 flex flex-col justify-between p-6">
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-2xl font-light tracking-widest uppercase drop-shadow">Calm Roads</h1>
+            <p className="text-xs text-white/75 tracking-wider mt-0.5">
+              WASD / Arrows to Drive • Space to Brake
+            </p>
+          </div>
+
+          <div className="pointer-events-auto flex flex-wrap gap-2 bg-black/35 backdrop-blur-md p-2 rounded-2xl border border-white/15">
+            {(['morning', 'sunset', 'night'] as TimeOfDay[]).map((t) => (
+              <button
+                key={t}
+                onClick={() => setGameState((p) => ({ ...p, timeOfDay: t }))}
+                className={`p-2 rounded-xl transition ${gameState.timeOfDay === t ? 'bg-white/25' : 'hover:bg-white/10'}`}
+                title={t}
+              >
+                {t === 'morning' && <Sun size={18} />}
+                {t === 'sunset' && <Sunset size={18} />}
+                {t === 'night' && <Moon size={18} />}
+              </button>
+            ))}
+
+            <div className="w-px bg-white/15 mx-1" />
+
+            {(['clear', 'foggy', 'rain'] as WeatherType[]).map((w) => (
+              <button
+                key={w}
+                onClick={() => setGameState((p) => ({ ...p, weather: w }))}
+                className={`p-2 rounded-xl transition ${gameState.weather === w ? 'bg-white/25' : 'hover:bg-white/10'}`}
+                title={w}
+              >
+                {w === 'clear' && <Sparkles size={18} />}
+                {w === 'foggy' && <CloudFog size={18} />}
+                {w === 'rain' && <CloudRain size={18} />}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-end justify-between">
+          <div className="bg-black/35 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/15 flex items-baseline gap-6">
+            <div>
+              <span className="text-3xl font-light tabular-nums">{gameState.speed}</span>
+              <span className="text-xs text-white/70 ml-1">KM/H</span>
+            </div>
+            <div>
+              <span className="text-xl font-light tabular-nums">{gameState.distance.toFixed(1)}</span>
+              <span className="text-xs text-white/70 ml-1">KM</span>
+            </div>
+          </div>
+
+          <div className="pointer-events-auto flex gap-3">
+            <button
+              onClick={cycleCamera}
+              className="flex items-center gap-2 bg-black/35 hover:bg-black/50 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 text-sm transition"
+            >
+              <Video size={16} />
+              <span className="capitalize">{gameState.cameraMode} View</span>
+            </button>
+
+            <button
+              onClick={() => setGameState((p) => ({ ...p, autoDrive: !p.autoDrive }))}
+              className={`flex items-center gap-2 backdrop-blur-md px-5 py-3 rounded-2xl border text-sm transition ${
+                gameState.autoDrive
+                  ? 'bg-emerald-500/40 border-emerald-300/50 text-white'
+                  : 'bg-black/35 hover:bg-black/50 border-white/15 text-white/85'
+              }`}
+            >
+              <Compass size={16} />
+              <span>{gameState.autoDrive ? 'Auto-Drive ON' : 'Auto-Drive'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default App;
+
