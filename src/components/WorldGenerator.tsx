@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getAsphaltTexture, getRoadPoint, getRoadTangent, getTerrainHeight } from '../utils/procedural';
 import { BiomeType, getActiveBiome, getBiomeColor } from '../utils/biomes';
+import { getAsphaltTexture, getRoadPoint, getRoadTangent, getTerrainHeight, getTerrainTexture } from '../utils/procedural';
 
 const CHUNK_LENGTH = 200;
 const CHUNK_WIDTH = 900;
@@ -17,6 +18,7 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
   const startZ = -chunkIndex * CHUNK_LENGTH;
   const asphaltTex = useMemo(() => getAsphaltTexture(), []);
   const biome = useMemo(() => getActiveBiome(selectedBiome, startZ), [selectedBiome, startZ]);
+  const terrainTex = useMemo(() => getTerrainTexture(biome.id), [biome.id]);
 
   const {
     roadGeo,
@@ -248,6 +250,9 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
 
       <mesh geometry={terrainGeo} receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.95} flatShading side={THREE.DoubleSide} />
+      </mesh>
+      <mesh geometry={terrainGeo} receiveShadow>
+        <meshStandardMaterial map={terrainTex} vertexColors roughness={0.92} side={THREE.DoubleSide} />
       </mesh>
 
       {postMatrices.length > 0 && (
