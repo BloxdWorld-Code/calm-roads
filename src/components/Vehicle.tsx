@@ -10,6 +10,7 @@ import {
   getTerrainHeight,
 } from '../utils/procedural';
 import { CamperVanBody, PickupTruckBody } from './Van';
+import { TrafficCollider } from './Traffic';
 import { soundEngine } from '../utils/sound';
 
 export interface VirtualInputs {
@@ -26,6 +27,7 @@ interface VehicleProps {
   vehicleType: VehicleType;
   paintColor: string;
   virtualInputs: React.MutableRefObject<VirtualInputs>;
+  collidersRef: React.MutableRefObject<Array<TrafficCollider>>;
   onUpdateTelemetry: (speedKmh: number, distanceKm: number, x: number, z: number, heading: number) => void;
 }
 
@@ -37,6 +39,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
   vehicleType,
   paintColor,
   virtualInputs,
+  collidersRef,
   onUpdateTelemetry,
 }) => {
   const carRef = useRef<THREE.Group>(null);
@@ -78,10 +81,9 @@ export const Vehicle: React.FC<VehicleProps> = ({
     steerAngle: 0,
     wheelSpin: 0,
     distance: 0,
+    bounceVel: new THREE.Vector3(0, 0, 0),
     keys: { w: false, a: false, s: false, d: false, space: false },
   });
-
-  // Blinker relay timer + Web Audio tick-tock
   useEffect(() => {
     if (blinkerMode === 'none') {
       setBlinkOn(false);
@@ -121,6 +123,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       state.current.heading = Math.atan2(-tangent.x, -tangent.z);
       state.current.speed = 0;
       state.current.steerAngle = 0;
+      state.current.bounceVel.set(0, 0, 0);
     };
 
     const setKey = (e: KeyboardEvent, val: boolean) => {
@@ -190,16 +193,52 @@ export const Vehicle: React.FC<VehicleProps> = ({
       const combinedSteer = Math.abs(vIn.steer) > 0.02 ? vIn.steer : keySteer;
       s.steerAngle = THREE.MathUtils.lerp(s.steerAngle, combinedSteer * 0.45, dt * 7);
     }
-
     const turnFactor = Math.min(Math.abs(s.speed) / 8, 1) * Math.sign(s.speed);
     s.heading += s.steerAngle * 1.65 * turnFactor * dt;
 
     s.pos.x += -Math.sin(s.heading) * s.speed * dt;
     s.pos.z += -Math.cos(s.heading) * s.speed * dt;
+
+    // Elastic bounce-back momentum & decay
+    s.pos.x += s.bounceVel.x * dt;
+    s.pos.z += s.bounceVel.z * dt;
+    s.bounceVel.multiplyScalar(Math.pow(0.03, dt));
+
+    // Check collisions against AI traffic vehicles
+    const playerRadius = 1.95;
+    for (const ai of collidersRef.current) {
+      const dx = s.pos.x - ai.x;
+      const dz = s.pos.z - ai.z;
+      const distSq = dx * dx + dz * dz;
+      const minDist = playerRadius + ai.radius;
+
+      if (distSq < minDist * minDist && distSq > 0.0001) {
+        const dist = Math.sqrt(distSq);
+        const nx = dx / dist;
+        const nz = dz / dist;
+        const overlap = minDist - dist;
+
+        s.pos.x += nx * (overlap + 0.15);
+        s.pos.z += nz * (overlap + 0.15);
+
+        const forwardX = -Math.sin(s.heading);
+        const forwardZ = -Math.cos(s.heading);
+        const relVx = forwardX * s.speed - ai.vx;
+        const relVz = forwardZ * s.speed - ai.vz;
+        const impactSpeed = Math.abs(relVx * nx + relVz * nz);
+
+        const bounceStrength = Math.max(impactSpeed * 0.85, 11);
+        s.bounceVel.set(nx * bounceStrength, 0, nz * bounceStrength);
+        s.speed *= -0.35;
+
+        soundEngine.playCollisionBump(impactSpeed / 30);
+      }
+    }
+
     s.distance += Math.abs(s.speed) * dt;
     s.wheelSpin -= (s.speed * dt) / 0.36;
 
-    // 4-Wheel Ground Contact Sampling to prevent clipping into hill crests
+    // 4-Wheel Ground Contact Sampling
     const cosH = Math.cos(s.heading);
     const sinH = Math.sin(s.heading);
     const sampleWheelY = (lx: number, lz: number) => {
@@ -246,7 +285,6 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (wheel) wheel.rotation.x = s.wheelSpin;
     });
 
-    // Ground-Clamped Chase Camera so hills never block or clip the camera
     if (cameraMode === 'chase') {
       const idealOffset = new THREE.Vector3(
         Math.sin(s.heading) * 7.2,
@@ -338,7 +376,6 @@ export const Vehicle: React.FC<VehicleProps> = ({
           </>
         )}
 
-        {/* Amber Turn Signal Blinker Bulbs (Front & Rear Corners on all vehicles) */}
         <mesh position={[-0.94, 0.42, -2.22]}>
           <boxGeometry args={[0.14, 0.1, 0.06]} />
           <meshBasicMaterial color={leftBlinkerLit ? '#fbbf24' : '#78350f'} />
