@@ -18,13 +18,24 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
   const asphaltTex = useMemo(() => getAsphaltTexture(), []);
   const biome = useMemo(() => getActiveBiome(selectedBiome, startZ), [selectedBiome, startZ]);
 
-  const { roadGeo, lineGeo, terrainGeo, treeMatrices, postMatrices } = useMemo(() => {
+  const {
+    roadGeo,
+    lineGeo,
+    terrainGeo,
+    treeMatrices,
+    postMatrices,
+    buildingMatrices,
+    lampMatrices,
+    gantryMatrices,
+  } = useMemo(() => {
     const roadPositions: number[] = [];
     const roadUVs: number[] = [];
     const roadIndices: number[] = [];
     const linePositions: number[] = [];
     const lineIndices: number[] = [];
     const posts: THREE.Matrix4[] = [];
+    const lamps: THREE.Matrix4[] = [];
+    const gantries: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
     const roadWidth = 6.6;
 
@@ -33,6 +44,7 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
       const center = getRoadPoint(z);
       const tangent = getRoadTangent(z);
       const right = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
+      const rotY = Math.atan2(-tangent.x, -tangent.z);
 
       const leftEdge = center.clone().addScaledVector(right, -roadWidth);
       const rightEdge = center.clone().addScaledVector(right, roadWidth);
@@ -45,11 +57,32 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
         [-roadWidth - 0.55, roadWidth + 0.55].forEach((offset) => {
           const pPos = center.clone().addScaledVector(right, offset);
           dummy.position.set(pPos.x, pPos.y + 0.45, pPos.z);
-          dummy.rotation.set(0, Math.atan2(-tangent.x, -tangent.z), 0);
+          dummy.rotation.set(0, rotY, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
           posts.push(dummy.matrix.clone());
         });
+      }
+
+      // City Streetlamps & Traffic Light Gantries
+      if (biome.id === 'city') {
+        if (i % 10 === 0) {
+          [-roadWidth - 1.1, roadWidth + 1.1].forEach((offset, sideIdx) => {
+            const lPos = center.clone().addScaledVector(right, offset);
+            dummy.position.set(lPos.x, lPos.y, lPos.z);
+            dummy.rotation.set(0, sideIdx === 0 ? rotY : rotY + Math.PI, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            lamps.push(dummy.matrix.clone());
+          });
+        }
+        if (i === 30) {
+          dummy.position.set(center.x, center.y, center.z);
+          dummy.rotation.set(0, rotY, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          gantries.push(dummy.matrix.clone());
+        }
       }
 
       if (i % 4 < 2 && i < SEGMENTS_Z) {
@@ -88,7 +121,6 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
     lGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
     lGeo.setIndex(lineIndices);
     lGeo.computeVertexNormals();
-
     const tGeo = new THREE.PlaneGeometry(CHUNK_WIDTH, CHUNK_LENGTH, SEGMENTS_X, SEGMENTS_Z);
     tGeo.rotateX(-Math.PI / 2);
     const posAttr = tGeo.attributes.position;
@@ -110,33 +142,68 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
     tGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     tGeo.computeVertexNormals();
 
-    const trees: THREE.Matrix4[] = [];
-    const propCount = biome.id === 'desert' ? 95 : 190;
-    for (let t = 0; t < propCount; t++) {
-      const randZ = startZ - ((t * 73.13) % CHUNK_LENGTH);
-      const roadCenter = getRoadPoint(randZ);
-      const side = t % 2 === 0 ? 1 : -1;
-      const offset = 16 + ((t * 31.7) % 360);
-      const worldX = roadCenter.x + side * offset;
-      const worldY = getTerrainHeight(worldX, randZ);
+    const trees: Array<THREE.Matrix4> = [];
+    const buildings: Array<THREE.Matrix4> = [];
 
-      if (worldY < 36) {
-        dummy.position.set(worldX, worldY, randZ);
-        const scale = 0.85 + ((t * 17) % 10) * 0.13;
-        dummy.scale.set(scale, scale * 1.25, scale);
-        dummy.rotation.set(0, t * 1.7, 0);
+    if (biome.id === 'city') {
+      for (let b = 0; b < 46; b++) {
+        const randZ = startZ - ((b * 43.7) % CHUNK_LENGTH);
+        const roadCenter = getRoadPoint(randZ);
+        const side = b % 2 === 0 ? 1 : -1;
+        const offset = 18 + ((b * 37.3) % 160);
+        const worldX = roadCenter.x + side * offset;
+        const worldY = getTerrainHeight(worldX, randZ);
+
+        const width = 10 + ((b * 13) % 12);
+        const depth = 10 + ((b * 19) % 12);
+        const height = 14 + ((b * 29) % 44);
+
+        dummy.position.set(worldX, worldY + height / 2 - 1, randZ);
+        dummy.scale.set(width, height, depth);
+        dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
-        trees.push(dummy.matrix.clone());
+        buildings.push(dummy.matrix.clone());
+      }
+    } else {
+      const propCount = biome.id === 'desert' ? 95 : 190;
+      for (let t = 0; t < propCount; t++) {
+        const randZ = startZ - ((t * 73.13) % CHUNK_LENGTH);
+        const roadCenter = getRoadPoint(randZ);
+        const side = t % 2 === 0 ? 1 : -1;
+        const offset = 16 + ((t * 31.7) % 360);
+        const worldX = roadCenter.x + side * offset;
+        const worldY = getTerrainHeight(worldX, randZ);
+
+        if (worldY < 36) {
+          dummy.position.set(worldX, worldY, randZ);
+          const scale = 0.85 + ((t * 17) % 10) * 0.13;
+          dummy.scale.set(scale, scale * 1.25, scale);
+          dummy.rotation.set(0, t * 1.7, 0);
+          dummy.updateMatrix();
+          trees.push(dummy.matrix.clone());
+        }
       }
     }
 
-    return { roadGeo: rGeo, lineGeo: lGeo, terrainGeo: tGeo, treeMatrices: trees, postMatrices: posts };
+    return {
+      roadGeo: rGeo,
+      lineGeo: lGeo,
+      terrainGeo: tGeo,
+      treeMatrices: trees,
+      postMatrices: posts,
+      buildingMatrices: buildings,
+      lampMatrices: lamps,
+      gantryMatrices: gantries,
+    };
   }, [startZ, biome]);
 
   const foliageLowRef = useRef<THREE.InstancedMesh>(null);
   const foliageHighRef = useRef<THREE.InstancedMesh>(null);
   const trunkRef = useRef<THREE.InstancedMesh>(null);
   const postRef = useRef<THREE.InstancedMesh>(null);
+  const buildingRef = useRef<THREE.InstancedMesh>(null);
+  const lampPoleRef = useRef<THREE.InstancedMesh>(null);
+  const lampBulbRef = useRef<THREE.InstancedMesh>(null);
 
   React.useLayoutEffect(() => {
     if (foliageLowRef.current && foliageHighRef.current && trunkRef.current) {
@@ -153,8 +220,19 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
       postMatrices.forEach((mat, i) => postRef.current!.setMatrixAt(i, mat));
       postRef.current.instanceMatrix.needsUpdate = true;
     }
-  }, [treeMatrices, postMatrices]);
-
+    if (buildingRef.current) {
+      buildingMatrices.forEach((mat, i) => buildingRef.current!.setMatrixAt(i, mat));
+      buildingRef.current.instanceMatrix.needsUpdate = true;
+    }
+    if (lampPoleRef.current && lampBulbRef.current) {
+      lampMatrices.forEach((mat, i) => {
+        lampPoleRef.current!.setMatrixAt(i, mat);
+        lampBulbRef.current!.setMatrixAt(i, mat);
+      });
+      lampPoleRef.current.instanceMatrix.needsUpdate = true;
+      lampBulbRef.current.instanceMatrix.needsUpdate = true;
+    }
+  }, [treeMatrices, postMatrices, buildingMatrices, lampMatrices]);
   const foliageHex = new THREE.Color(...biome.foliageColor);
   const trunkHex = new THREE.Color(...biome.trunkColor);
 
@@ -178,6 +256,63 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
           <meshStandardMaterial color="#94a3b8" metalness={0.7} roughness={0.3} />
         </instancedMesh>
       )}
+
+      {buildingMatrices.length > 0 && (
+        <instancedMesh ref={buildingRef} args={[undefined, undefined, buildingMatrices.length]} castShadow receiveShadow>
+          <boxGeometry args={[1, 1, 1]} />
+          <meshStandardMaterial color="#334155" metalness={0.55} roughness={0.35} />
+        </instancedMesh>
+      )}
+
+      {lampMatrices.length > 0 && (
+        <>
+          <instancedMesh ref={lampPoleRef} args={[undefined, undefined, lampMatrices.length]}>
+            <cylinderGeometry args={[0.1, 0.14, 7.5, 6]} />
+            <meshStandardMaterial color="#475569" metalness={0.8} roughness={0.3} />
+          </instancedMesh>
+          <instancedMesh ref={lampBulbRef} args={[undefined, undefined, lampMatrices.length]} position={[1.1, 3.6, 0]}>
+            <boxGeometry args={[1.6, 0.18, 0.35]} />
+            <meshBasicMaterial color="#fef08a" />
+          </instancedMesh>
+        </>
+      )}
+
+      {gantryMatrices.map((mat, idx) => (
+        <group key={idx} matrixAutoUpdate={false} matrix={mat}>
+          <mesh position={[-7.2, 3.5, 0]}>
+            <cylinderGeometry args={[0.15, 0.18, 7, 8]} />
+            <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
+          </mesh>
+          <mesh position={[7.2, 3.5, 0]}>
+            <cylinderGeometry args={[0.15, 0.18, 7, 8]} />
+            <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
+          </mesh>
+          <mesh position={[0, 6.8, 0]}>
+            <boxGeometry args={[14.8, 0.24, 0.24]} />
+            <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
+          </mesh>
+          {[-2.6, 2.6].map((laneX, sIdx) => (
+            <group key={sIdx} position={[laneX, 6.2, 0]}>
+              <mesh>
+                <boxGeometry args={[0.55, 1.35, 0.4]} />
+                <meshStandardMaterial color="#0f172a" roughness={0.5} />
+              </mesh>
+              <mesh position={[0, 0.38, 0.21]}>
+                <circleGeometry args={[0.14, 12]} />
+                <meshBasicMaterial color="#450a0a" />
+              </mesh>
+              <mesh position={[0, 0, 0.21]}>
+                <circleGeometry args={[0.14, 12]} />
+                <meshBasicMaterial color="#451a03" />
+              </mesh>
+              <mesh position={[0, -0.38, 0.21]}>
+                <circleGeometry args={[0.14, 12]} />
+                <meshBasicMaterial color="#22c55e" />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
 
       {treeMatrices.length > 0 && biome.id !== 'desert' && (
         <>
@@ -227,7 +362,7 @@ export const WorldGenerator: React.FC<{ carZ: number; selectedBiome: BiomeType }
     if (idx !== currentChunk) setCurrentChunk(idx);
   });
 
-  const chunks = [];
+  const chunks: Array<React.ReactNode> = [];
   for (let i = currentChunk - 4; i <= currentChunk + RENDER_DISTANCE; i++) {
     chunks.push(<WorldChunk key={`${i}-${selectedBiome}`} chunkIndex={i} selectedBiome={selectedBiome} />);
   }
