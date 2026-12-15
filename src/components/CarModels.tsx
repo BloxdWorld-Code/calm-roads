@@ -1,39 +1,73 @@
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
 
-// Shared smooth fastback silhouette extruded with beveled fenders
-let cachedCoupeGeo: THREE.ExtrudeGeometry | null = null;
-function getCoupeBodyGeometry(): THREE.ExtrudeGeometry {
-  if (cachedCoupeGeo) return cachedCoupeGeo;
+let cachedLoftedCoupe: THREE.BufferGeometry | null = null;
 
-  const shape = new THREE.Shape();
-  // Side profile in (Z, Y) plane, later rotated to align with -Z forward
-  shape.moveTo(-2.15, 0.16); // Front lower lip
-  shape.lineTo(-2.18, 0.36); // Front bumper nose
-  shape.quadraticCurveTo(-2.05, 0.54, -1.55, 0.58); // Rounded hood curve
-  shape.lineTo(-0.92, 0.63); // Base of windshield
-  shape.quadraticCurveTo(-0.45, 0.96, 0.05, 0.98); // Smooth windshield to roof apex
-  shape.quadraticCurveTo(0.68, 0.98, 1.38, 0.72); // Flowing fastback roofline
-  shape.quadraticCurveTo(1.88, 0.66, 2.15, 0.58); // Rear decklid
-  shape.lineTo(2.18, 0.24); // Rear fascia
-  shape.lineTo(1.85, 0.15); // Rear diffuser
-  shape.lineTo(-1.85, 0.15); // Flat underbody
-  shape.closePath();
+// Builds a true symmetrical 3D fastback body from front (-Z) to rear (+Z)
+function getLoftedCoupeGeometry(): THREE.BufferGeometry {
+  if (cachedLoftedCoupe) return cachedLoftedCoupe;
 
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 1.62,
-    bevelEnabled: true,
-    bevelSegments: 5,
-    steps: 1,
-    bevelSize: 0.16,
-    bevelThickness: 0.14,
+  // Cross-section stations along Z: [z, bottomY, beltY, roofY, lowerHalfW, beltHalfW, roofHalfW]
+  const stations: Array<[number, number, number, number, number, number, number]> = [
+    [-2.22, 0.22, 0.42, 0.42, 0.72, 0.68, 0.0], // Front nose tip
+    [-1.95, 0.16, 0.54, 0.54, 0.94, 0.88, 0.0], // Front bumper / fenders
+    [-1.15, 0.16, 0.62, 0.62, 0.98, 0.92, 0.0], // Hood cowl / base of windshield
+    [-0.45, 0.16, 0.65, 0.96, 0.97, 0.91, 0.68], // Windshield top / front roof
+    [0.45, 0.16, 0.66, 0.95, 0.98, 0.92, 0.66], // Cabin roof rear
+    [1.35, 0.16, 0.68, 0.74, 1.0, 0.93, 0.72], // Fastback rear slope
+    [2.05, 0.2, 0.64, 0.64, 0.92, 0.86, 0.0], // Rear trunk deck
+    [2.22, 0.26, 0.56, 0.56, 0.82, 0.76, 0.0], // Rear fascia
+  ];
+
+  // 8-point loop per cross-section (counter-clockwise looking from +Z)
+  const ringPoints = (s: [number, number, number, number, number, number, number]): Array<[number, number, number]> => {
+    const [z, botY, beltY, roofY, lowW, beltW, roofW] = s;
+    const topW = roofW > 0 ? roofW : beltW * 0.88;
+    const topY = roofW > 0 ? roofY : beltY + 0.02;
+    return [
+      [-lowW * 0.85, botY, z], // 0: bottom-left
+      [lowW * 0.85, botY, z],  // 1: bottom-right
+      [lowW, (botY + beltY) * 0.5, z], // 2: mid-right fender
+      [beltW, beltY, z],       // 3: beltline-right
+      [topW, topY, z],         // 4: roof-right
+      [-topW, topY, z],        // 5: roof-left
+      [-beltW, beltY, z],      // 6: beltline-left
+      [-lowW, (botY + beltY) * 0.5, z], // 7: mid-left fender
+    ];
+  };
+
+  const positions: Array<number> = [];
+  const indices: Array<number> = [];
+  const rings = stations.map(ringPoints);
+  const perRing = 8;
+
+  rings.forEach((ring) => {
+    ring.forEach(([x, y, z]) => positions.push(x, y, z));
   });
 
-  // Center along X and align Z-forward (-Z)
-  geo.center();
-  geo.rotateY(Math.PI / 2);
+  // Connect adjacent rings
+  for (let r = 0; r < rings.length - 1; r++) {
+    const base1 = r * perRing;
+    const base2 = (r + 1) * perRing;
+    for (let i = 0; i < perRing; i++) {
+      const next = (i + 1) % perRing;
+      indices.push(base1 + i, base2 + i, base2 + next);
+      indices.push(base1 + i, base2 + next, base1 + next);
+    }
+  }
+
+  // Cap front (-Z) and rear (+Z)
+  const last = (rings.length - 1) * perRing;
+  for (let i = 1; i < perRing - 1; i++) {
+    indices.push(0, i + 1, i);
+    indices.push(last, last + i, last + i + 1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
-  cachedCoupeGeo = geo;
+  cachedLoftedCoupe = geo;
   return geo;
 }
 
@@ -48,74 +82,84 @@ export const SmoothCoupeBody: React.FC<SmoothCoupeProps> = ({
   headlightsOn,
   braking,
 }) => {
-  const bodyGeo = useMemo(() => getCoupeBodyGeometry(), []);
+  const bodyGeo = useMemo(() => getLoftedCoupeGeometry(), []);
 
   return (
     <group>
-      {/* Sculpted Beveled Car Shell */}
-      <mesh geometry={bodyGeo} position={[0, 0.54, 0]} castShadow receiveShadow>
-        <meshStandardMaterial color={paintColor} metalness={0.72} roughness={0.18} />
+      {/* Lofted Streamlined 3D Fastback Body */}
+      <mesh geometry={bodyGeo} castShadow receiveShadow>
+        <meshStandardMaterial color={paintColor} metalness={0.75} roughness={0.18} />
       </mesh>
 
-      {/* Flush Tinted Front Windshield */}
-      <mesh position={[0, 0.78, -0.58]} rotation={[-0.58, 0, 0]}>
-        <planeGeometry args={[1.46, 0.88]} />
+      {/* Sloped Front Windshield */}
+      <mesh position={[0, 0.8, -0.78]} rotation={[-1.12, 0, 0]}>
+        <planeGeometry args={[1.38, 0.84]} />
         <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Flush Tinted Fastback Rear Glass */}
-      <mesh position={[0, 0.79, 0.88]} rotation={[0.46, 0, 0]}>
-        <planeGeometry args={[1.44, 1.05]} />
+      {/* Sloped Fastback Rear Glass */}
+      <mesh position={[0, 0.85, 0.92]} rotation={[1.34, 0, 0]}>
+        <planeGeometry args={[1.34, 0.96]} />
         <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Tinted Side Windows */}
-      {[-0.84, 0.84].map((x, idx) => (
-        <mesh key={idx} position={[x, 0.76, 0.15]} rotation={[0, idx === 0 ? -Math.PI / 2 : Math.PI / 2, 0]}>
-          <planeGeometry args={[1.55, 0.28]} />
-          <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} />
-        </mesh>
-      ))}
+      {/* Left & Right Side Cabin Windows */}
+      <mesh position={[-0.81, 0.8, 0.02]} rotation={[0, -Math.PI / 2, -0.45]}>
+        <planeGeometry args={[1.35, 0.32]} />
+        <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0.81, 0.8, 0.02]} rotation={[0, Math.PI / 2, 0.45]}>
+        <planeGeometry args={[1.35, 0.32]} />
+        <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} side={THREE.DoubleSide} />
+      </mesh>
 
-      {/* Sculpted Side Mirrors */}
-      {[-0.98, 0.98].map((x, i) => (
-        <mesh key={i} position={[x, 0.66, -0.45]} castShadow>
+      {/* Side Mirrors */}
+      {[-0.96, 0.96].map((x, i) => (
+        <mesh key={i} position={[x, 0.67, -0.58]} castShadow>
           <boxGeometry args={[0.18, 0.08, 0.14]} />
-          <meshStandardMaterial color={paintColor} metalness={0.72} roughness={0.2} />
+          <meshStandardMaterial color={paintColor} metalness={0.75} roughness={0.2} />
         </mesh>
       ))}
 
-      {/* Dark Rear Diffuser Valance */}
-      <mesh position={[0, 0.23, 2.26]} rotation={[-0.12, 0, 0]}>
-        <boxGeometry args={[1.56, 0.18, 0.08]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.6} />
-      </mesh>
-
-      {/* Front Grille & Lower Splitter */}
-      <mesh position={[0, 0.3, -2.28]}>
-        <boxGeometry args={[1.28, 0.18, 0.06]} />
+      {/* Front Grille & Splitter */}
+      <mesh position={[0, 0.31, -2.14]}>
+        <boxGeometry args={[1.22, 0.15, 0.16]} />
         <meshStandardMaterial color="#090d16" roughness={0.5} />
       </mesh>
 
+      {/* Rear Diffuser Valance */}
+      <mesh position={[0, 0.28, 2.16]}>
+        <boxGeometry args={[1.46, 0.16, 0.14]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.55} />
+      </mesh>
+
+      {/* Dual Chrome Exhaust Tips */}
+      {[-0.48, 0.48].map((x, i) => (
+        <mesh key={i} position={[x, 0.24, 2.22]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.065, 0.065, 0.1, 12]} />
+          <meshStandardMaterial color="#cbd5e1" metalness={0.92} roughness={0.15} />
+        </mesh>
+      ))}
+
       {/* Sleek Front LED Headlights */}
-      {[-0.64, 0.64].map((x, i) => (
-        <mesh key={i} position={[x, 0.44, -2.27]} rotation={[0, x < 0 ? 0.12 : -0.12, 0]}>
-          <boxGeometry args={[0.42, 0.08, 0.05]} />
+      {[-0.58, 0.58].map((x, i) => (
+        <mesh key={i} position={[x, 0.43, -2.12]} rotation={[0, x < 0 ? 0.22 : -0.22, 0]}>
+          <boxGeometry args={[0.38, 0.075, 0.12]} />
           <meshBasicMaterial color={headlightsOn ? '#fef08a' : '#f1f5f9'} />
         </mesh>
       ))}
 
-      {/* Wraparound Rear Taillight Wings */}
-      {[-0.62, 0.62].map((x, i) => (
-        <mesh key={i} position={[x, 0.52, 2.26]} rotation={[0, x < 0 ? -0.1 : 0.1, 0]}>
-          <boxGeometry args={[0.52, 0.09, 0.05]} />
+      {/* Wraparound Rear LED Taillights */}
+      {[-0.56, 0.56].map((x, i) => (
+        <mesh key={i} position={[x, 0.53, 2.16]} rotation={[0, x < 0 ? -0.18 : 0.18, 0]}>
+          <boxGeometry args={[0.48, 0.085, 0.12]} />
           <meshBasicMaterial color={braking ? '#ff1e1e' : '#991b1b'} />
         </mesh>
       ))}
 
-      {/* Signature Vertical Center LED Light Bar (Slow Roads style) */}
-      <mesh position={[0, 0.38, 2.28]}>
-        <boxGeometry args={[0.045, 0.28, 0.04]} />
+      {/* Signature Vertical Center LED Light Bar */}
+      <mesh position={[0, 0.42, 2.23]}>
+        <boxGeometry args={[0.04, 0.24, 0.04]} />
         <meshBasicMaterial color={braking ? '#ffffff' : '#e2e8f0'} />
       </mesh>
     </group>
