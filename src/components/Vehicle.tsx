@@ -35,9 +35,20 @@ export const Vehicle: React.FC<VehicleProps> = ({
     return obj;
   }, []);
 
+  const initialSpawn = useMemo(() => {
+    const road = getRoadPoint(0);
+    const tangent = getRoadTangent(0);
+    const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
+    const lanePos = road.clone().addScaledVector(right, 2.2);
+    return {
+      pos: new THREE.Vector3(lanePos.x, lanePos.y + 0.44, 0),
+      heading: Math.atan2(-tangent.x, -tangent.z),
+    };
+  }, []);
+
   const state = useRef({
-    pos: new THREE.Vector3(0, 0.5, 0),
-    heading: 0,
+    pos: initialSpawn.pos.clone(),
+    heading: initialSpawn.heading,
     speed: 0,
     steerAngle: 0,
     wheelSpin: 0,
@@ -46,6 +57,18 @@ export const Vehicle: React.FC<VehicleProps> = ({
   });
 
   useEffect(() => {
+    // Snap camera directly behind the car on frame 1
+    camera.position.set(
+      state.current.pos.x + Math.sin(state.current.heading) * 6.8,
+      state.current.pos.y + 2.0,
+      state.current.pos.z + Math.cos(state.current.heading) * 6.8
+    );
+    camera.lookAt(
+      state.current.pos.x - Math.sin(state.current.heading) * 12,
+      state.current.pos.y + 0.65,
+      state.current.pos.z - Math.cos(state.current.heading) * 12
+    );
+
     const resetToRoad = () => {
       const z = state.current.pos.z;
       const roadCenter = getRoadPoint(z);
@@ -53,7 +76,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
       const lanePos = roadCenter.clone().addScaledVector(right, 2.2);
 
-      state.current.pos.set(lanePos.x, lanePos.y + 0.5, z);
+      state.current.pos.set(lanePos.x, lanePos.y + 0.44, z);
       state.current.heading = Math.atan2(-tangent.x, -tangent.z);
       state.current.speed = 0;
       state.current.steerAngle = 0;
@@ -77,7 +100,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, []);
+  }, [camera]);
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
