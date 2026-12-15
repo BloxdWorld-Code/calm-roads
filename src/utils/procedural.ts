@@ -1,11 +1,13 @@
 import { createNoise2D } from 'simplex-noise';
 import * as THREE from 'three';
+import { BiomeType } from './biomes';
 
 const noise2D = createNoise2D();
 
 export type TimeOfDay = 'morning' | 'sunset' | 'night';
 export type WeatherType = 'clear' | 'foggy' | 'rain';
 export type CameraMode = 'chase' | 'hood' | 'orbit';
+export type VehicleType = 'coupe' | 'van' | 'pickup';
 
 export interface GameState {
   speed: number;
@@ -14,9 +16,11 @@ export interface GameState {
   timeOfDay: TimeOfDay;
   weather: WeatherType;
   cameraMode: CameraMode;
+  vehicle: VehicleType;
+  paintColor: string;
+  biome: BiomeType;
 }
 
-// Deterministic infinite road curve
 export function getRoadPoint(z: number): THREE.Vector3 {
   const x =
     Math.sin(z * 0.0022) * 155 +
