@@ -14,10 +14,12 @@ import {
   VolumeX,
   Car,
   Trees,
+  Home,
 } from 'lucide-react';
 import * as THREE from 'three';
 import { WorldGenerator } from './components/WorldGenerator';
 import { Vehicle } from './components/Vehicle';
+import { Landing } from './Landing';
 import { CameraMode, GameState, TimeOfDay, VehicleType, WeatherType } from './utils/procedural';
 import { BiomeType } from './utils/biomes';
 import { soundEngine } from './utils/sound';
@@ -128,6 +130,10 @@ const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: n
   );
 };
 export function App() {
+  const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const [isPlaying, setIsPlaying] = useState(() =>
+    window.location.pathname.endsWith('/play') || window.location.hash === '#/play'
+  );
   const [carZ, setCarZ] = useState(0);
   const [muted, setMuted] = useState(false);
   const [gameState, setGameState] = useState<GameState>({
@@ -143,18 +149,29 @@ export function App() {
   });
 
   useEffect(() => {
-    const unlockAudio = () => soundEngine.init();
-    window.addEventListener('keydown', unlockAudio, { once: true });
-    window.addEventListener('pointerdown', unlockAudio, { once: true });
-    return () => {
-      window.removeEventListener('keydown', unlockAudio);
-      window.removeEventListener('pointerdown', unlockAudio);
+    const onPopState = () => {
+      setIsPlaying(window.location.pathname.endsWith('/play') || window.location.hash === '#/play');
     };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   useEffect(() => {
-    soundEngine.update(gameState.speed, gameState.weather === 'rain');
-  }, [gameState.weather, gameState.speed]);
+    if (isPlaying) {
+      soundEngine.update(gameState.speed, gameState.weather === 'rain');
+    }
+  }, [gameState.weather, gameState.speed, isPlaying]);
+
+  const enterPlayMode = () => {
+    soundEngine.init();
+    window.history.pushState({}, '', `${basePath}/play`);
+    setIsPlaying(true);
+  };
+
+  const exitToLanding = () => {
+    window.history.pushState({}, '', `${basePath}/`);
+    setIsPlaying(false);
+  };
 
   const handleTelemetry = useCallback((speed: number, distance: number, z: number) => {
     setCarZ(z);
@@ -199,147 +216,170 @@ export function App() {
 
   return (
     <div className="relative w-full h-full select-none font-sans text-white">
+      {/* Live 3D World runs continuously behind both Landing and /play */}
       <Canvas shadows dpr={[1, 2]} camera={{ fov: 60, near: 0.2, far: 1000, position: [0, 3, 8] }}>
         <Atmosphere timeOfDay={gameState.timeOfDay} weather={gameState.weather} carZ={carZ} />
         <WorldGenerator carZ={carZ} selectedBiome={gameState.biome} />
         <Vehicle
-          autoDrive={gameState.autoDrive}
-          cameraMode={gameState.cameraMode}
+          autoDrive={!isPlaying || gameState.autoDrive}
+          cameraMode={isPlaying ? gameState.cameraMode : 'chase'}
           timeOfDay={gameState.timeOfDay}
           vehicleType={gameState.vehicle}
           paintColor={gameState.paintColor}
           onUpdateTelemetry={handleTelemetry}
         />
-        {gameState.cameraMode === 'orbit' && <OrbitControls />}
+        {isPlaying && gameState.cameraMode === 'orbit' && <OrbitControls />}
       </Canvas>
 
-      {/* Glassmorphic HUD */}
-      <div className="pointer-events-none fixed inset-0 flex flex-col justify-between p-6">
-        {/* Top Bar */}
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-light tracking-widest uppercase drop-shadow">Calm Roads</h1>
-            <p className="text-xs text-white/75 tracking-wider mt-0.5">
-              WASD / Arrows to Drive • Space to Brake • R to Reset Road
-            </p>
-          </div>
+      {/* Landing Overlay (/) */}
+      {!isPlaying && (
+        <Landing
+          selectedVehicle={gameState.vehicle}
+          selectedBiome={gameState.biome}
+          onSelectVehicle={(vehicle) => setGameState((p) => ({ ...p, vehicle }))}
+          onSelectBiome={(biome) => setGameState((p) => ({ ...p, biome }))}
+          onStartPlay={enterPlayMode}
+        />
+      )}
 
-          <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-black/35 backdrop-blur-md p-2 rounded-2xl border border-white/15">
-            {/* Paint Color Swatches */}
-            <div className="flex items-center gap-1.5 px-1.5">
-              {PAINT_COLORS.map((c) => (
+      {/* Active Driving HUD (/play) */}
+      {isPlaying && (
+        <div className="pointer-events-none fixed inset-0 flex flex-col justify-between p-6">
+          {/* Top Bar */}
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={exitToLanding}
+                className="pointer-events-auto p-2.5 rounded-2xl bg-black/35 hover:bg-black/50 backdrop-blur-md border border-white/15 transition"
+                title="Back to Title Screen"
+              >
+                <Home size={18} />
+              </button>
+              <div>
+                <h1 className="text-2xl font-light tracking-widest uppercase drop-shadow">Calm Roads</h1>
+                <p className="text-xs text-white/75 tracking-wider mt-0.5">
+                  WASD / Arrows to Drive • Space to Brake • R to Reset Road
+                </p>
+              </div>
+            </div>
+
+            <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-black/35 backdrop-blur-md p-2 rounded-2xl border border-white/15">
+              {/* Paint Color Swatches */}
+              <div className="flex items-center gap-1.5 px-1.5">
+                {PAINT_COLORS.map((c) => (
+                  <button
+                    key={c.hex}
+                    onClick={() => setGameState((p) => ({ ...p, paintColor: c.hex }))}
+                    className={`w-4 h-4 rounded-full border transition-transform ${
+                      gameState.paintColor === c.hex ? 'scale-125 border-white' : 'border-white/40 hover:scale-110'
+                    }`}
+                    style={{ backgroundColor: c.hex }}
+                    title={c.name}
+                  />
+                ))}
+              </div>
+
+              <div className="w-px h-5 bg-white/15 mx-1" />
+
+              {/* Time of Day */}
+              {times.map((t) => (
                 <button
-                  key={c.hex}
-                  onClick={() => setGameState((p) => ({ ...p, paintColor: c.hex }))}
-                  className={`w-4 h-4 rounded-full border transition-transform ${
-                    gameState.paintColor === c.hex ? 'scale-125 border-white' : 'border-white/40 hover:scale-110'
-                  }`}
-                  style={{ backgroundColor: c.hex }}
-                  title={c.name}
-                />
+                  key={t}
+                  onClick={() => setGameState((p) => ({ ...p, timeOfDay: t }))}
+                  className={`p-2 rounded-xl transition ${gameState.timeOfDay === t ? 'bg-white/25' : 'hover:bg-white/10'}`}
+                  title={t}
+                >
+                  {t === 'morning' && <Sun size={18} />}
+                  {t === 'sunset' && <Sunset size={18} />}
+                  {t === 'night' && <Moon size={18} />}
+                </button>
               ))}
+
+              <div className="w-px h-5 bg-white/15 mx-1" />
+
+              {/* Weather */}
+              {weathers.map((w) => (
+                <button
+                  key={w}
+                  onClick={() => setGameState((p) => ({ ...p, weather: w }))}
+                  className={`p-2 rounded-xl transition ${gameState.weather === w ? 'bg-white/25' : 'hover:bg-white/10'}`}
+                  title={w}
+                >
+                  {w === 'clear' && <Sparkles size={18} />}
+                  {w === 'foggy' && <CloudFog size={18} />}
+                  {w === 'rain' && <CloudRain size={18} />}
+                </button>
+              ))}
+
+              <div className="w-px h-5 bg-white/15 mx-1" />
+
+              {/* Mute Button */}
+              <button
+                onClick={toggleMute}
+                className={`p-2 rounded-xl transition ${muted ? 'bg-rose-500/35 text-rose-200' : 'hover:bg-white/10'}`}
+                title={muted ? 'Unmute Sound' : 'Mute Sound'}
+              >
+                {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+              </button>
+            </div>
+          </div>
+
+          {/* Bottom Bar */}
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="bg-black/35 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/15 flex items-baseline gap-6">
+              <div>
+                <span className="text-3xl font-light tabular-nums">{gameState.speed}</span>
+                <span className="text-xs text-white/70 ml-1">KM/H</span>
+              </div>
+              <div>
+                <span className="text-xl font-light tabular-nums">{gameState.distance.toFixed(1)}</span>
+                <span className="text-xs text-white/70 ml-1">KM</span>
+              </div>
             </div>
 
-            <div className="w-px h-5 bg-white/15 mx-1" />
-
-            {/* Time of Day */}
-            {times.map((t) => (
+            <div className="pointer-events-auto flex flex-wrap gap-2.5">
               <button
-                key={t}
-                onClick={() => setGameState((p) => ({ ...p, timeOfDay: t }))}
-                className={`p-2 rounded-xl transition ${gameState.timeOfDay === t ? 'bg-white/25' : 'hover:bg-white/10'}`}
-                title={t}
+                onClick={cycleBiome}
+                className="flex items-center gap-2 bg-black/35 hover:bg-black/50 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 text-sm transition"
               >
-                {t === 'morning' && <Sun size={18} />}
-                {t === 'sunset' && <Sunset size={18} />}
-                {t === 'night' && <Moon size={18} />}
+                <Trees size={16} />
+                <span className="capitalize">Biome: {gameState.biome}</span>
               </button>
-            ))}
 
-            <div className="w-px h-5 bg-white/15 mx-1" />
-
-            {/* Weather */}
-            {weathers.map((w) => (
               <button
-                key={w}
-                onClick={() => setGameState((p) => ({ ...p, weather: w }))}
-                className={`p-2 rounded-xl transition ${gameState.weather === w ? 'bg-white/25' : 'hover:bg-white/10'}`}
-                title={w}
+                onClick={cycleVehicle}
+                className="flex items-center gap-2 bg-black/35 hover:bg-black/50 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 text-sm transition"
               >
-                {w === 'clear' && <Sparkles size={18} />}
-                {w === 'foggy' && <CloudFog size={18} />}
-                {w === 'rain' && <CloudRain size={18} />}
+                <Car size={16} />
+                <span className="capitalize">{gameState.vehicle}</span>
               </button>
-            ))}
 
-            <div className="w-px h-5 bg-white/15 mx-1" />
+              <button
+                onClick={cycleCamera}
+                className="flex items-center gap-2 bg-black/35 hover:bg-black/50 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 text-sm transition"
+              >
+                <Video size={16} />
+                <span className="capitalize">{gameState.cameraMode}</span>
+              </button>
 
-            {/* Mute Button */}
-            <button
-              onClick={toggleMute}
-              className={`p-2 rounded-xl transition ${muted ? 'bg-rose-500/35 text-rose-200' : 'hover:bg-white/10'}`}
-              title={muted ? 'Unmute Sound' : 'Mute Sound'}
-            >
-              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            </button>
+              <button
+                onClick={() => {
+                  soundEngine.init();
+                  setGameState((p) => ({ ...p, autoDrive: !p.autoDrive }));
+                }}
+                className={`flex items-center gap-2 backdrop-blur-md px-5 py-3 rounded-2xl border text-sm transition ${
+                  gameState.autoDrive
+                    ? 'bg-emerald-500/40 border-emerald-300/50 text-white'
+                    : 'bg-black/35 hover:bg-black/50 border-white/15 text-white/85'
+                }`}
+              >
+                <Compass size={16} />
+                <span>{gameState.autoDrive ? 'Auto-Drive ON' : 'Auto-Drive'}</span>
+              </button>
+            </div>
           </div>
         </div>
-
-        {/* Bottom Bar */}
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="bg-black/35 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/15 flex items-baseline gap-6">
-            <div>
-              <span className="text-3xl font-light tabular-nums">{gameState.speed}</span>
-              <span className="text-xs text-white/70 ml-1">KM/H</span>
-            </div>
-            <div>
-              <span className="text-xl font-light tabular-nums">{gameState.distance.toFixed(1)}</span>
-              <span className="text-xs text-white/70 ml-1">KM</span>
-            </div>
-          </div>
-
-          <div className="pointer-events-auto flex flex-wrap gap-2.5">
-            <button
-              onClick={cycleBiome}
-              className="flex items-center gap-2 bg-black/35 hover:bg-black/50 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 text-sm transition"
-            >
-              <Trees size={16} />
-              <span className="capitalize">Biome: {gameState.biome}</span>
-            </button>
-
-            <button
-              onClick={cycleVehicle}
-              className="flex items-center gap-2 bg-black/35 hover:bg-black/50 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 text-sm transition"
-            >
-              <Car size={16} />
-              <span className="capitalize">{gameState.vehicle}</span>
-            </button>
-
-            <button
-              onClick={cycleCamera}
-              className="flex items-center gap-2 bg-black/35 hover:bg-black/50 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 text-sm transition"
-            >
-              <Video size={16} />
-              <span className="capitalize">{gameState.cameraMode}</span>
-            </button>
-
-            <button
-              onClick={() => {
-                soundEngine.init();
-                setGameState((p) => ({ ...p, autoDrive: !p.autoDrive }));
-              }}
-              className={`flex items-center gap-2 backdrop-blur-md px-5 py-3 rounded-2xl border text-sm transition ${
-                gameState.autoDrive
-                  ? 'bg-emerald-500/40 border-emerald-300/50 text-white'
-                  : 'bg-black/35 hover:bg-black/50 border-white/15 text-white/85'
-              }`}
-            >
-              <Compass size={16} />
-              <span>{gameState.autoDrive ? 'Auto-Drive ON' : 'Auto-Drive'}</span>
-            </button>
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
