@@ -1,12 +1,22 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { CameraMode, TimeOfDay, getRoadPoint, getRoadTangent, getTerrainHeight } from '../utils/procedural';
+import {
+  CameraMode,
+  TimeOfDay,
+  VehicleType,
+  getRoadPoint,
+  getRoadTangent,
+  getTerrainHeight,
+} from '../utils/procedural';
+import { CamperVanBody, PickupTruckBody } from './Van';
 
 interface VehicleProps {
   autoDrive: boolean;
   cameraMode: CameraMode;
   timeOfDay: TimeOfDay;
+  vehicleType: VehicleType;
+  paintColor: string;
   onUpdateTelemetry: (speedKmh: number, distanceKm: number, z: number) => void;
 }
 
@@ -14,6 +24,8 @@ export const Vehicle: React.FC<VehicleProps> = ({
   autoDrive,
   cameraMode,
   timeOfDay,
+  vehicleType,
+  paintColor,
   onUpdateTelemetry,
 }) => {
   const carRef = useRef<THREE.Group>(null);
@@ -57,7 +69,6 @@ export const Vehicle: React.FC<VehicleProps> = ({
   });
 
   useEffect(() => {
-    // Snap camera directly behind the car on frame 1
     camera.position.set(
       state.current.pos.x + Math.sin(state.current.heading) * 6.8,
       state.current.pos.y + 2.0,
@@ -105,7 +116,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     const s = state.current;
-    const maxSpeed = 35;
+    const maxSpeed = vehicleType === 'coupe' ? 36 : vehicleType === 'pickup' ? 32 : 29;
 
     if (autoDrive) {
       const lookAheadZ = s.pos.z - 16;
@@ -176,20 +187,21 @@ export const Vehicle: React.FC<VehicleProps> = ({
 
     if (cameraMode === 'chase') {
       const idealOffset = new THREE.Vector3(
-        Math.sin(s.heading) * 6.8,
-        2.45,
-        Math.cos(s.heading) * 6.8
+        Math.sin(s.heading) * 7.2,
+        vehicleType === 'van' ? 2.9 : 2.5,
+        Math.cos(s.heading) * 7.2
       );
       camera.position.lerp(s.pos.clone().add(idealOffset), dt * 8);
       camera.lookAt(
-        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 12, 1.1, -Math.cos(s.heading) * 12))
+        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 12, 1.2, -Math.cos(s.heading) * 12))
       );
     } else if (cameraMode === 'hood') {
+      const hoodHeight = vehicleType === 'van' ? 1.45 : 1.15;
       camera.position.copy(
-        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 0.45, 1.12, -Math.cos(s.heading) * 0.45))
+        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 0.65, hoodHeight, -Math.cos(s.heading) * 0.65))
       );
       camera.lookAt(
-        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 24, 0.95, -Math.cos(s.heading) * 24))
+        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 24, hoodHeight - 0.15, -Math.cos(s.heading) * 24))
       );
     }
 
@@ -198,97 +210,72 @@ export const Vehicle: React.FC<VehicleProps> = ({
   const headlightsOn = timeOfDay === 'night' || timeOfDay === 'sunset';
 
   const wheelConfigs = [
-    { pos: [-0.96, 0.14, -1.35] as [number, number, number], front: true },
-    { pos: [0.96, 0.14, -1.35] as [number, number, number], front: true },
-    { pos: [-0.96, 0.14, 1.35] as [number, number, number], front: false },
-    { pos: [0.96, 0.14, 1.35] as [number, number, number], front: false },
+    { pos: [-0.98, 0.14, -1.38] as [number, number, number], front: true },
+    { pos: [0.98, 0.14, -1.38] as [number, number, number], front: true },
+    { pos: [-0.98, 0.14, 1.38] as [number, number, number], front: false },
+    { pos: [0.98, 0.14, 1.38] as [number, number, number], front: false },
   ];
 
   return (
     <group ref={carRef}>
       <group ref={bodyRef}>
-        <mesh position={[0, 0.34, 0]} castShadow>
-          <boxGeometry args={[1.94, 0.44, 4.4]} />
-          <meshStandardMaterial color="#f8fafc" metalness={0.78} roughness={0.18} />
-        </mesh>
-
-        <mesh position={[0, 0.48, -1.35]} rotation={[0.08, 0, 0]} castShadow>
-          <boxGeometry args={[1.82, 0.22, 1.65]} />
-          <meshStandardMaterial color="#f8fafc" metalness={0.78} roughness={0.18} />
-        </mesh>
-
-        <mesh position={[0, 0.92, 0.25]} castShadow>
-          <boxGeometry args={[1.52, 0.12, 1.35]} />
-          <meshStandardMaterial color="#f8fafc" metalness={0.78} roughness={0.18} />
-        </mesh>
-
-        <mesh position={[0, 0.74, -0.68]} rotation={[-0.68, 0, 0]}>
-          <boxGeometry args={[1.56, 0.08, 0.92]} />
-          <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} />
-        </mesh>
-
-        <mesh position={[0, 0.73, 1.28]} rotation={[0.58, 0, 0]}>
-          <boxGeometry args={[1.54, 0.08, 1.15]} />
-          <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} />
-        </mesh>
-
-        <mesh position={[0, 0.71, 0.28]}>
-          <boxGeometry args={[1.58, 0.36, 1.75]} />
-          <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} />
-        </mesh>
-
-        <mesh position={[0, 0.61, 2.08]} castShadow>
-          <boxGeometry args={[1.76, 0.07, 0.24]} />
-          <meshStandardMaterial color="#1e293b" metalness={0.6} roughness={0.3} />
-        </mesh>
-
-        <mesh position={[0, 0.26, -2.21]}>
-          <boxGeometry args={[1.2, 0.22, 0.04]} />
-          <meshStandardMaterial color="#090d16" roughness={0.6} />
-        </mesh>
-        <mesh position={[0, 0.14, -2.23]}>
-          <boxGeometry args={[1.92, 0.06, 0.12]} />
-          <meshStandardMaterial color="#1e293b" roughness={0.4} />
-        </mesh>
-
-        <mesh position={[0, 0.18, 2.21]}>
-          <boxGeometry args={[1.65, 0.18, 0.05]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.5} />
-        </mesh>
-        {[-0.55, 0.55].map((x, i) => (
-          <mesh key={i} position={[x, 0.17, 2.24]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.07, 0.07, 0.1, 12]} />
-            <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.15} />
-          </mesh>
-        ))}
-
-        {[-1.02, 1.02].map((x, i) => (
-          <mesh key={i} position={[x, 0.64, -0.45]}>
-            <boxGeometry args={[0.2, 0.09, 0.14]} />
-            <meshStandardMaterial color="#f8fafc" metalness={0.78} roughness={0.18} />
-          </mesh>
-        ))}
-
-        {[-0.68, 0.68].map((x, i) => (
-          <mesh key={i} position={[x, 0.4, -2.21]}>
-            <boxGeometry args={[0.38, 0.1, 0.04]} />
-            <meshBasicMaterial color={headlightsOn ? '#fef08a' : '#e2e8f0'} />
-          </mesh>
-        ))}
-
-        {[-0.68, 0.68].map((x, i) => (
-          <mesh key={i} position={[x, 0.44, 2.21]}>
-            <boxGeometry args={[0.46, 0.1, 0.04]} />
-            <meshBasicMaterial color={braking ? '#ff2a2a' : '#dc2626'} />
-          </mesh>
-        ))}
+        {vehicleType === 'van' && (
+          <CamperVanBody paintColor={paintColor} headlightsOn={headlightsOn} braking={braking} />
+        )}
+        {vehicleType === 'pickup' && (
+          <PickupTruckBody paintColor={paintColor} headlightsOn={headlightsOn} braking={braking} />
+        )}
+        {vehicleType === 'coupe' && (
+          <>
+            <mesh position={[0, 0.34, 0]} castShadow>
+              <boxGeometry args={[1.94, 0.44, 4.4]} />
+              <meshStandardMaterial color={paintColor} metalness={0.75} roughness={0.18} />
+            </mesh>
+            <mesh position={[0, 0.48, -1.35]} rotation={[0.08, 0, 0]} castShadow>
+              <boxGeometry args={[1.82, 0.22, 1.65]} />
+              <meshStandardMaterial color={paintColor} metalness={0.75} roughness={0.18} />
+            </mesh>
+            <mesh position={[0, 0.92, 0.25]} castShadow>
+              <boxGeometry args={[1.52, 0.12, 1.35]} />
+              <meshStandardMaterial color={paintColor} metalness={0.75} roughness={0.18} />
+            </mesh>
+            <mesh position={[0, 0.74, -0.68]} rotation={[-0.68, 0, 0]}>
+              <boxGeometry args={[1.56, 0.08, 0.92]} />
+              <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} />
+            </mesh>
+            <mesh position={[0, 0.73, 1.28]} rotation={[0.58, 0, 0]}>
+              <boxGeometry args={[1.54, 0.08, 1.15]} />
+              <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} />
+            </mesh>
+            <mesh position={[0, 0.71, 0.28]}>
+              <boxGeometry args={[1.58, 0.36, 1.75]} />
+              <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} />
+            </mesh>
+            <mesh position={[0, 0.61, 2.08]} castShadow>
+              <boxGeometry args={[1.76, 0.07, 0.24]} />
+              <meshStandardMaterial color="#1e293b" metalness={0.6} roughness={0.3} />
+            </mesh>
+            {[-0.68, 0.68].map((x, i) => (
+              <mesh key={i} position={[x, 0.4, -2.21]}>
+                <boxGeometry args={[0.38, 0.1, 0.04]} />
+                <meshBasicMaterial color={headlightsOn ? '#fef08a' : '#e2e8f0'} />
+              </mesh>
+            ))}
+            {[-0.68, 0.68].map((x, i) => (
+              <mesh key={i} position={[x, 0.44, 2.21]}>
+                <boxGeometry args={[0.46, 0.1, 0.04]} />
+                <meshBasicMaterial color={braking ? '#ff2a2a' : '#dc2626'} />
+              </mesh>
+            ))}
+          </>
+        )}
 
         {headlightsOn && (
           <>
             <primitive object={leftLightTarget} />
             <primitive object={rightLightTarget} />
             <spotLight
-              position={[-0.65, 0.45, -2.25]}
+              position={[-0.65, 0.5, -2.3]}
               target={leftLightTarget}
               angle={0.48}
               penumbra={0.5}
@@ -297,7 +284,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
               color="#fef9c3"
             />
             <spotLight
-              position={[0.65, 0.45, -2.25]}
+              position={[0.65, 0.5, -2.3]}
               target={rightLightTarget}
               angle={0.48}
               penumbra={0.5}
