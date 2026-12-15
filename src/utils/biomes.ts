@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type BiomeType = 'auto' | 'forest' | 'desert' | 'snow';
+export type BiomeType = 'auto' | 'forest' | 'desert' | 'snow' | 'city';
 
 export interface BiomeConfig {
   id: Exclude<BiomeType, 'auto'>;
@@ -28,7 +28,7 @@ export const BIOMES: Record<Exclude<BiomeType, 'auto'>, BiomeConfig> = {
     shoulderColor: [0.58, 0.38, 0.24],
     groundColor: [0.72, 0.42, 0.23],
     peakColor: [0.52, 0.24, 0.15],
-    foliageColor: [0.18, 0.36, 0.16], // Saguaro cactus green
+    foliageColor: [0.18, 0.36, 0.16],
     trunkColor: [0.42, 0.28, 0.18],
   },
   snow: {
@@ -37,20 +37,29 @@ export const BIOMES: Record<Exclude<BiomeType, 'auto'>, BiomeConfig> = {
     shoulderColor: [0.68, 0.74, 0.8],
     groundColor: [0.86, 0.9, 0.95],
     peakColor: [0.95, 0.97, 1.0],
-    foliageColor: [0.78, 0.86, 0.9], // Frost-covered pine
+    foliageColor: [0.78, 0.86, 0.9],
     trunkColor: [0.22, 0.16, 0.12],
+  },
+  city: {
+    id: 'city',
+    label: 'Metro City',
+    shoulderColor: [0.34, 0.36, 0.39], // Concrete sidewalk
+    groundColor: [0.18, 0.2, 0.23],   // Urban block
+    peakColor: [0.24, 0.26, 0.3],
+    foliageColor: [0.14, 0.28, 0.16],
+    trunkColor: [0.25, 0.18, 0.12],
   },
 };
 
-// Automatically cycles biome every ~1.4 km (7 chunks) when set to 'auto'
 export function getActiveBiome(selectedBiome: BiomeType, z: number): BiomeConfig {
   if (selectedBiome !== 'auto') {
     return BIOMES[selectedBiome];
   }
   const distanceKm = Math.abs(z) / 1000;
-  const cycle = Math.floor(distanceKm / 1.4) % 3;
+  const cycle = Math.floor(distanceKm / 1.4) % 4;
   if (cycle === 1) return BIOMES.desert;
   if (cycle === 2) return BIOMES.snow;
+  if (cycle === 3) return BIOMES.city;
   return BIOMES.forest;
 }
 
