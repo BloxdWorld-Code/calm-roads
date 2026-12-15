@@ -1,11 +1,12 @@
-import React, { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, Sky, Stars } from '@react-three/drei';
-import { Sun, Sunset, Moon, CloudRain, CloudFog, Sparkles, Compass, Video } from 'lucide-react';
+import { Sun, Sunset, Moon, CloudRain, CloudFog, Sparkles, Compass, Video, Volume2, VolumeX } from 'lucide-react';
 import * as THREE from 'three';
 import { WorldGenerator } from './components/WorldGenerator';
 import { Vehicle } from './components/Vehicle';
 import { CameraMode, GameState, TimeOfDay, WeatherType } from './utils/procedural';
+import { soundEngine } from './utils/sound';
 
 const RainSystem: React.FC<{ carZ: number }> = ({ carZ }) => {
   const ref = useRef<THREE.Points>(null);
@@ -51,7 +52,7 @@ const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: n
     if (timeOfDay === 'sunset') {
       return {
         sunPos: [100, 7, -100] as [number, number, number],
-        ambient: 0.45,
+        ambient: 0.55,
         dirIntensity: 1.9,
         dirColor: '#fb923c',
         fogColor: weather === 'foggy' ? '#9a5b46' : '#c26d53',
@@ -60,8 +61,8 @@ const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: n
     if (timeOfDay === 'night') {
       return {
         sunPos: [-50, -20, -100] as [number, number, number],
-        ambient: 0.24,
-        dirIntensity: 0.35,
+        ambient: 0.3,
+        dirIntensity: 0.4,
         dirColor: '#60a5fa',
         fogColor: '#090d16',
       };
@@ -82,6 +83,7 @@ const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: n
       <color attach="background" args={[env.fogColor]} />
       <fogExp2 attach="fog" args={[env.fogColor, fogDensity]} />
       <ambientLight intensity={env.ambient} />
+      <hemisphereLight args={['#fde68a', '#334155', 0.45]} />
       <directionalLight
         position={[env.sunPos[0], env.sunPos[1], carZ + env.sunPos[2]]}
         intensity={env.dirIntensity}
@@ -105,6 +107,7 @@ const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: n
 
 export function App() {
   const [carZ, setCarZ] = useState(0);
+  const [muted, setMuted] = useState(false);
   const [gameState, setGameState] = useState<GameState>({
     speed: 0,
     distance: 0,
@@ -114,14 +117,35 @@ export function App() {
     cameraMode: 'chase',
   });
 
+  // Unlock Web Audio on first user interaction
+  useEffect(() => {
+    const unlockAudio = () => soundEngine.init();
+    window.addEventListener('keydown', unlockAudio, { once: true });
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    return () => {
+      window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('pointerdown', unlockAudio);
+    };
+  }, []);
+
+  // Sync rain sound when weather toggles
+  useEffect(() => {
+    soundEngine.update(gameState.speed, gameState.weather === 'rain');
+  }, [gameState.weather, gameState.speed]);
+
   const handleTelemetry = useCallback((speed: number, distance: number, z: number) => {
     setCarZ(z);
-    setGameState((prev) =>
-      prev.speed === speed && Math.abs(prev.distance - distance) < 0.05
-        ? prev
-        : { ...prev, speed, distance }
-    );
+    setGameState((prev) => {
+      if (prev.speed === speed && Math.abs(prev.distance - distance) < 0.05) return prev;
+      return { ...prev, speed, distance };
+    });
   }, []);
+
+  const toggleMute = () => {
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    soundEngine.setMuted(nextMuted);
+  };
 
   const cycleCamera = () => {
     const order: CameraMode[] = ['chase', 'hood', 'orbit'];
@@ -151,11 +175,11 @@ export function App() {
           <div>
             <h1 className="text-2xl font-light tracking-widest uppercase drop-shadow">Calm Roads</h1>
             <p className="text-xs text-white/75 tracking-wider mt-0.5">
-              WASD / Arrows to Drive • Space to Brake
+              WASD / Arrows to Drive • Space to Brake • R to Reset Road
             </p>
           </div>
 
-          <div className="pointer-events-auto flex flex-wrap gap-2 bg-black/35 backdrop-blur-md p-2 rounded-2xl border border-white/15">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-black/35 backdrop-blur-md p-2 rounded-2xl border border-white/15">
             {(['morning', 'sunset', 'night'] as TimeOfDay[]).map((t) => (
               <button
                 key={t}
@@ -169,7 +193,7 @@ export function App() {
               </button>
             ))}
 
-            <div className="w-px bg-white/15 mx-1" />
+            <div className="w-px h-5 bg-white/15 mx-1" />
 
             {(['clear', 'foggy', 'rain'] as WeatherType[]).map((w) => (
               <button
@@ -183,6 +207,16 @@ export function App() {
                 {w === 'rain' && <CloudRain size={18} />}
               </button>
             ))}
+
+            <div className="w-px h-5 bg-white/15 mx-1" />
+
+            <button
+              onClick={toggleMute}
+              className={`p-2 rounded-xl transition ${muted ? 'bg-rose-500/35 text-rose-200' : 'hover:bg-white/10'}`}
+              title={muted ? 'Unmute Sound' : 'Mute Sound'}
+            >
+              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            </button>
           </div>
         </div>
 
@@ -208,7 +242,10 @@ export function App() {
             </button>
 
             <button
-              onClick={() => setGameState((p) => ({ ...p, autoDrive: !p.autoDrive }))}
+              onClick={() => {
+                soundEngine.init();
+                setGameState((p) => ({ ...p, autoDrive: !p.autoDrive }));
+              }}
               className={`flex items-center gap-2 backdrop-blur-md px-5 py-3 rounded-2xl border text-sm transition ${
                 gameState.autoDrive
                   ? 'bg-emerald-500/40 border-emerald-300/50 text-white'
@@ -226,4 +263,3 @@ export function App() {
 }
 
 export default App;
-
