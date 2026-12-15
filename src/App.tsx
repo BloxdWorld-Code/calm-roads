@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { WorldGenerator } from './components/WorldGenerator';
 import { Vehicle, VirtualInputs } from './components/Vehicle';
 import { MiniMap, TouchControls } from './components/ControlsOverlay';
-import { Traffic, TrafficDensity } from './components/Traffic';
+import { Traffic, TrafficDensity, TrafficCollider } from './components/Traffic';
 import { Landing } from './Landing';
 import { CameraMode, GameState, TimeOfDay, VehicleType, WeatherType } from './utils/procedural';
 import { BiomeType } from './utils/biomes';
@@ -155,6 +155,8 @@ export function App() {
     brake: false,
   });
 
+  const collidersRef = useRef<Array<TrafficCollider>>([]);
+
   const [gameState, setGameState] = useState<GameState>({
     speed: 0,
     distance: 0,
@@ -255,6 +257,7 @@ export function App() {
           density={traffic}
           paused={photoMode}
           timeOfDay={gameState.timeOfDay}
+          collidersRef={collidersRef}
         />
         <Vehicle
           autoDrive={!isPlaying || gameState.autoDrive}
@@ -264,6 +267,7 @@ export function App() {
           vehicleType={gameState.vehicle}
           paintColor={gameState.paintColor}
           virtualInputs={virtualInputs}
+          collidersRef={collidersRef}
           onUpdateTelemetry={handleTelemetry}
         />
         {isPlaying && (gameState.cameraMode === 'orbit' || photoMode) && <OrbitControls />}
