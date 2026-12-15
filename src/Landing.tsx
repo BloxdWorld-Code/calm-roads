@@ -33,6 +33,7 @@ export const Landing: React.FC<LandingProps> = ({
     { id: 'forest', label: 'Alpine Forest' },
     { id: 'desert', label: 'Red Canyon' },
     { id: 'snow', label: 'Snowy Tundra' },
+   { id: 'city', label: 'Metro City' },
   ];
 
   return (
