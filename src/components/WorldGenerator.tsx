@@ -1,9 +1,14 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getAsphaltTexture, getRoadPoint, getRoadTangent, getTerrainHeight } from '../utils/procedural';
+import {
+  getAsphaltTexture,
+  getRoadPoint,
+  getRoadTangent,
+  getTerrainHeight,
+  getTerrainTexture,
+} from '../utils/procedural';
 import { BiomeType, getActiveBiome, getBiomeColor } from '../utils/biomes';
-import { getAsphaltTexture, getRoadPoint, getRoadTangent, getTerrainHeight, getTerrainTexture } from '../utils/procedural';
 
 const CHUNK_LENGTH = 200;
 const CHUNK_WIDTH = 900;
@@ -30,14 +35,14 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
     lampMatrices,
     gantryMatrices,
   } = useMemo(() => {
-    const roadPositions: number[] = [];
-    const roadUVs: number[] = [];
-    const roadIndices: number[] = [];
-    const linePositions: number[] = [];
-    const lineIndices: number[] = [];
-    const posts: THREE.Matrix4[] = [];
-    const lamps: THREE.Matrix4[] = [];
-    const gantries: THREE.Matrix4[] = [];
+    const roadPositions: Array<number> = [];
+    const roadUVs: Array<number> = [];
+    const roadIndices: Array<number> = [];
+    const linePositions: Array<number> = [];
+    const lineIndices: Array<number> = [];
+    const posts: Array<THREE.Matrix4> = [];
+    const lamps: Array<THREE.Matrix4> = [];
+    const gantries: Array<THREE.Matrix4> = [];
     const dummy = new THREE.Object3D();
     const roadWidth = 6.6;
 
@@ -66,7 +71,6 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
         });
       }
 
-      // City Streetlamps & Traffic Light Gantries
       if (biome.id === 'city') {
         if (i % 10 === 0) {
           [-roadWidth - 1.1, roadWidth + 1.1].forEach((offset, sideIdx) => {
@@ -126,7 +130,7 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
     const tGeo = new THREE.PlaneGeometry(CHUNK_WIDTH, CHUNK_LENGTH, SEGMENTS_X, SEGMENTS_Z);
     tGeo.rotateX(-Math.PI / 2);
     const posAttr = tGeo.attributes.position;
-    const colors: number[] = [];
+    const colors: Array<number> = [];
 
     for (let i = 0; i < posAttr.count; i++) {
       const localZ = posAttr.getZ(i) - CHUNK_LENGTH / 2;
@@ -248,9 +252,6 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
         <meshBasicMaterial color="#facc15" />
       </mesh>
 
-      <mesh geometry={terrainGeo} receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.95} flatShading side={THREE.DoubleSide} />
-      </mesh>
       <mesh geometry={terrainGeo} receiveShadow>
         <meshStandardMaterial map={terrainTex} vertexColors roughness={0.92} side={THREE.DoubleSide} />
       </mesh>
