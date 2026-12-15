@@ -261,13 +261,18 @@ export function App() {
       </Canvas>
 
       {!isPlaying && (
+              {!isPlaying && (
         <Landing
           selectedVehicle={gameState.vehicle}
           selectedBiome={gameState.biome}
+          controlMode={controlMode}
           onSelectVehicle={(vehicle) => setGameState((p) => ({ ...p, vehicle }))}
           onSelectBiome={(biome) => setGameState((p) => ({ ...p, biome }))}
+          onSelectControlMode={setControlMode}
           onStartPlay={enterPlayMode}
         />
+      
+
       )}
 
       {isPlaying && photoMode && (
