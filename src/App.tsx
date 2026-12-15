@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import { WorldGenerator } from './components/WorldGenerator';
 import { Vehicle, VirtualInputs } from './components/Vehicle';
 import { MiniMap, TouchControls } from './components/ControlsOverlay';
+import { Traffic, TrafficDensity } from './components/Traffic';
 import { Landing } from './Landing';
 import { CameraMode, GameState, TimeOfDay, VehicleType, WeatherType } from './utils/procedural';
 import { BiomeType } from './utils/biomes';
@@ -146,6 +147,7 @@ export function App() {
   const [showMiniMap, setShowMiniMap] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [controlMode, setControlMode] = useState<'keyboard' | 'touch'>('keyboard');
+  const [traffic, setTraffic] = useState<TrafficDensity>('light');
 
   const virtualInputs = useRef<VirtualInputs>({
     steer: 0,
@@ -233,7 +235,7 @@ export function App() {
   };
 
   const cycleBiome = () => {
-    const order: Array<BiomeType> = ['auto', 'forest', 'desert', 'snow'];
+    const order: Array<BiomeType> = ['auto', 'forest', 'desert', 'snow', 'city'];
     setGameState((prev) => ({
       ...prev,
       biome: order[(order.indexOf(prev.biome) + 1) % order.length],
@@ -242,11 +244,18 @@ export function App() {
 
   const times: Array<TimeOfDay> = ['morning', 'sunset', 'night'];
   const weathers: Array<WeatherType> = ['clear', 'foggy', 'rain'];
+  const trafficLevels: Array<TrafficDensity> = ['off', 'light', 'busy'];
   return (
     <div className="relative w-full h-full select-none font-sans text-white">
       <Canvas shadows dpr={[1, 2]} camera={{ fov: 60, near: 0.2, far: 1000, position: [0, 3, 8] }}>
         <Atmosphere timeOfDay={gameState.timeOfDay} weather={gameState.weather} carZ={carPose.z} />
         <WorldGenerator carZ={carPose.z} selectedBiome={gameState.biome} />
+        <Traffic
+          carZ={carPose.z}
+          density={traffic}
+          paused={photoMode}
+          timeOfDay={gameState.timeOfDay}
+        />
         <Vehicle
           autoDrive={!isPlaying || gameState.autoDrive}
           paused={photoMode}
@@ -391,7 +400,7 @@ export function App() {
                   <button
                     onClick={() => setShowSettings((prev) => !prev)}
                     className={`p-2 rounded-xl transition ${showSettings ? 'bg-white/25' : 'hover:bg-white/10'}`}
-                    title="Control Settings"
+                    title="Settings"
                   >
                     <Settings size={18} />
                   </button>
@@ -420,6 +429,23 @@ export function App() {
                       <Disc size={15} />
                       <span>Pedals & Steering Wheel</span>
                     </button>
+
+                    <span className="text-[11px] uppercase tracking-widest text-white/60 px-1 mt-1.5">
+                      Road Traffic
+                    </span>
+                    <div className="flex gap-1.5">
+                      {trafficLevels.map((level) => (
+                        <button
+                          key={level}
+                          onClick={() => setTraffic(level)}
+                          className={`flex-1 py-1.5 rounded-xl text-xs capitalize transition ${
+                            traffic === level ? 'bg-white text-slate-950 font-medium' : 'bg-white/10 hover:bg-white/20'
+                          }`}
+                        >
+                          {level}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 
