@@ -216,7 +216,6 @@ export function App() {
 
   return (
     <div className="relative w-full h-full select-none font-sans text-white">
-      {/* Live 3D World runs continuously behind both Landing and /play */}
       <Canvas shadows dpr={[1, 2]} camera={{ fov: 60, near: 0.2, far: 1000, position: [0, 3, 8] }}>
         <Atmosphere timeOfDay={gameState.timeOfDay} weather={gameState.weather} carZ={carZ} />
         <WorldGenerator carZ={carZ} selectedBiome={gameState.biome} />
@@ -231,7 +230,6 @@ export function App() {
         {isPlaying && gameState.cameraMode === 'orbit' && <OrbitControls />}
       </Canvas>
 
-      {/* Landing Overlay (/) */}
       {!isPlaying && (
         <Landing
           selectedVehicle={gameState.vehicle}
@@ -241,11 +239,8 @@ export function App() {
           onStartPlay={enterPlayMode}
         />
       )}
-
-      {/* Active Driving HUD (/play) */}
       {isPlaying && (
         <div className="pointer-events-none fixed inset-0 flex flex-col justify-between p-6">
-          {/* Top Bar */}
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-3">
               <button
@@ -264,7 +259,6 @@ export function App() {
             </div>
 
             <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-black/35 backdrop-blur-md p-2 rounded-2xl border border-white/15">
-              {/* Paint Color Swatches */}
               <div className="flex items-center gap-1.5 px-1.5">
                 {PAINT_COLORS.map((c) => (
                   <button
@@ -281,7 +275,6 @@ export function App() {
 
               <div className="w-px h-5 bg-white/15 mx-1" />
 
-              {/* Time of Day */}
               {times.map((t) => (
                 <button
                   key={t}
@@ -297,7 +290,6 @@ export function App() {
 
               <div className="w-px h-5 bg-white/15 mx-1" />
 
-              {/* Weather */}
               {weathers.map((w) => (
                 <button
                   key={w}
@@ -313,7 +305,6 @@ export function App() {
 
               <div className="w-px h-5 bg-white/15 mx-1" />
 
-              {/* Mute Button */}
               <button
                 onClick={toggleMute}
                 className={`p-2 rounded-xl transition ${muted ? 'bg-rose-500/35 text-rose-200' : 'hover:bg-white/10'}`}
@@ -324,7 +315,6 @@ export function App() {
             </div>
           </div>
 
-          {/* Bottom Bar */}
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="bg-black/35 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/15 flex items-baseline gap-6">
               <div>
@@ -376,7 +366,6 @@ export function App() {
                 <Compass size={16} />
                 <span>{gameState.autoDrive ? 'Auto-Drive ON' : 'Auto-Drive'}</span>
               </button>
-                       </button>
             </div>
           </div>
         </div>
