@@ -137,7 +137,7 @@ const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: n
   );
 };
 export function App() {
-  const basePath = '/calm-roads';
+  const basePath = './';
   const [isPlaying, setIsPlaying] = useState(() =>
     window.location.pathname.endsWith('/play') || window.location.hash === '#/play'
   );
