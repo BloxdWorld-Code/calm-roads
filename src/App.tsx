@@ -261,7 +261,6 @@ export function App() {
       </Canvas>
 
       {!isPlaying && (
-              {!isPlaying && (
         <Landing
           selectedVehicle={gameState.vehicle}
           selectedBiome={gameState.biome}
@@ -271,8 +270,6 @@ export function App() {
           onSelectControlMode={setControlMode}
           onStartPlay={enterPlayMode}
         />
-      
-
       )}
 
       {isPlaying && photoMode && (
