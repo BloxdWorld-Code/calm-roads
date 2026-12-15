@@ -1,0 +1,218 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { getAsphaltTexture, getRoadPoint, getRoadTangent, getTerrainHeight } from '../utils/procedural';
+
+const CHUNK_LENGTH = 200;
+const CHUNK_WIDTH = 440;
+const SEGMENTS_Z = 56;
+const SEGMENTS_X = 68;
+const RENDER_DISTANCE = 4;
+
+const WorldChunk: React.FC<{ chunkIndex: number }> = ({ chunkIndex }) => {
+  const startZ = -chunkIndex * CHUNK_LENGTH;
+  const asphaltTex = useMemo(() => getAsphaltTexture(), []);
+
+  const { roadGeo, lineGeo, terrainGeo, treeMatrices, postMatrices } = useMemo(() => {
+    const roadPositions: number[] = [];
+    const roadUVs: number[] = [];
+    const roadIndices: number[] = [];
+    const linePositions: number[] = [];
+    const lineIndices: number[] = [];
+    const posts: THREE.Matrix4[] = [];
+    const dummy = new THREE.Object3D();
+    const roadWidth = 6.6;
+
+    for (let i = 0; i <= SEGMENTS_Z; i++) {
+      const z = startZ - (i / SEGMENTS_Z) * CHUNK_LENGTH;
+      const center = getRoadPoint(z);
+      const tangent = getRoadTangent(z);
+      const right = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
+
+      const leftEdge = center.clone().addScaledVector(right, -roadWidth);
+      const rightEdge = center.clone().addScaledVector(right, roadWidth);
+
+      roadPositions.push(leftEdge.x, leftEdge.y, leftEdge.z);
+      roadPositions.push(rightEdge.x, rightEdge.y, rightEdge.z);
+      roadUVs.push(0, i * 0.5, 1, i * 0.5);
+
+      // Guardrail posts on sharper curves
+      if (i % 3 === 0) {
+        [-roadWidth - 0.6, roadWidth + 0.6].forEach((offset) => {
+          const pPos = center.clone().addScaledVector(right, offset);
+          dummy.position.set(pPos.x, pPos.y + 0.45, pPos.z);
+          dummy.rotation.set(0, Math.atan2(-tangent.x, -tangent.z), 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          posts.push(dummy.matrix.clone());
+        });
+      }
+
+      // Dashed yellow center line
+      if (i % 4 < 2 && i < SEGMENTS_Z) {
+        const zNext = startZ - ((i + 1) / SEGMENTS_Z) * CHUNK_LENGTH;
+        const cNext = getRoadPoint(zNext);
+        const l1 = center.clone().addScaledVector(right, -0.14);
+        const r1 = center.clone().addScaledVector(right, 0.14);
+        const l2 = cNext.clone().addScaledVector(right, -0.14);
+        const r2 = cNext.clone().addScaledVector(right, 0.14);
+
+        const base = linePositions.length / 3;
+        linePositions.push(
+          l1.x, l1.y + 0.025, l1.z,
+          r1.x, r1.y + 0.025, r1.z,
+          l2.x, l2.y + 0.025, l2.z,
+          r2.x, r2.y + 0.025, r2.z
+        );
+        lineIndices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+      }
+
+      if (i < SEGMENTS_Z) {
+        const row1 = i * 2;
+        const row2 = (i + 1) * 2;
+        roadIndices.push(row1, row1 + 1, row2);
+        roadIndices.push(row1 + 1, row2 + 1, row2);
+      }
+    }
+
+    const rGeo = new THREE.BufferGeometry();
+    rGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3));
+    rGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUVs, 2));
+    rGeo.setIndex(roadIndices);
+    rGeo.computeVertexNormals();
+
+    const lGeo = new THREE.BufferGeometry();
+    lGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+    lGeo.setIndex(lineIndices);
+    lGeo.computeVertexNormals();
+
+    // Terrain Geometry
+    const tGeo = new THREE.PlaneGeometry(CHUNK_WIDTH, CHUNK_LENGTH, SEGMENTS_X, SEGMENTS_Z);
+    tGeo.rotateX(-Math.PI / 2);
+    const posAttr = tGeo.attributes.position;
+    const colors: number[] = [];
+
+    for (let i = 0; i < posAttr.count; i++) {
+      const localZ = posAttr.getZ(i) - CHUNK_LENGTH / 2;
+      const worldZ = startZ + localZ;
+      const roadCenter = getRoadPoint(worldZ);
+      const worldX = posAttr.getX(i) + roadCenter.x;
+      const worldY = getTerrainHeight(worldX, worldZ);
+
+      posAttr.setXYZ(i, worldX, worldY, worldZ);
+
+      const dist = Math.abs(worldX - roadCenter.x);
+      if (dist < 10.5) {
+        colors.push(0.27, 0.31, 0.21);
+      } else if (worldY > 38) {
+        colors.push(0.46, 0.47, 0.5);
+      } else {
+        const tint = ((Math.sin(worldX * 0.05) + 1) * 0.03);
+        colors.push(0.15 + tint, 0.29 + tint, 0.14);
+      }
+    }
+    tGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    tGeo.computeVertexNormals();
+
+    // Instanced Trees
+    const trees: THREE.Matrix4[] = [];
+    for (let t = 0; t < 160; t++) {
+      const randZ = startZ - ((t * 73.13) % CHUNK_LENGTH);
+      const roadCenter = getRoadPoint(randZ);
+      const side = t % 2 === 0 ? 1 : -1;
+      const offset = 14.5 + ((t * 31.7) % 165);
+      const worldX = roadCenter.x + side * offset;
+      const worldY = getTerrainHeight(worldX, randZ);
+
+      if (worldY < 35) {
+        dummy.position.set(worldX, worldY, randZ);
+        const scale = 0.85 + ((t * 17) % 10) * 0.13;
+        dummy.scale.set(scale, scale * 1.25, scale);
+        dummy.rotation.set(0, t * 1.7, 0);
+        dummy.updateMatrix();
+        trees.push(dummy.matrix.clone());
+      }
+    }
+
+    return { roadGeo: rGeo, lineGeo: lGeo, terrainGeo: tGeo, treeMatrices: trees, postMatrices: posts };
+  }, [startZ]);
+
+  const foliageLowRef = useRef<THREE.InstancedMesh>(null);
+  const foliageHighRef = useRef<THREE.InstancedMesh>(null);
+  const trunkRef = useRef<THREE.InstancedMesh>(null);
+  const postRef = useRef<THREE.InstancedMesh>(null);
+
+  React.useLayoutEffect(() => {
+    if (foliageLowRef.current && foliageHighRef.current && trunkRef.current) {
+      treeMatrices.forEach((mat, i) => {
+        foliageLowRef.current!.setMatrixAt(i, mat);
+        foliageHighRef.current!.setMatrixAt(i, mat);
+        trunkRef.current!.setMatrixAt(i, mat);
+      });
+      foliageLowRef.current.instanceMatrix.needsUpdate = true;
+      foliageHighRef.current.instanceMatrix.needsUpdate = true;
+      trunkRef.current.instanceMatrix.needsUpdate = true;
+    }
+    if (postRef.current) {
+      postMatrices.forEach((mat, i) => postRef.current!.setMatrixAt(i, mat));
+      postRef.current.instanceMatrix.needsUpdate = true;
+    }
+  }, [treeMatrices, postMatrices]);
+
+  return (
+    <group>
+      <mesh geometry={roadGeo} receiveShadow>
+        <meshStandardMaterial map={asphaltTex} roughness={0.82} metalness={0.08} />
+      </mesh>
+
+      <mesh geometry={lineGeo}>
+        <meshBasicMaterial color="#facc15" />
+      </mesh>
+
+      <mesh geometry={terrainGeo} receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.95} flatShading />
+      </mesh>
+
+      {postMatrices.length > 0 && (
+        <instancedMesh ref={postRef} args={[undefined, undefined, postMatrices.length]} castShadow>
+          <boxGeometry args={[0.14, 0.9, 0.14]} />
+          <meshStandardMaterial color="#94a3b8" metalness={0.7} roughness={0.3} />
+        </instancedMesh>
+      )}
+
+      {treeMatrices.length > 0 && (
+        <>
+          <instancedMesh ref={trunkRef} args={[undefined, undefined, treeMatrices.length]} castShadow>
+            <cylinderGeometry args={[0.24, 0.42, 2.6, 6]} />
+            <meshStandardMaterial color="#3b2313" roughness={0.9} />
+          </instancedMesh>
+          <instancedMesh ref={foliageLowRef} args={[undefined, undefined, treeMatrices.length]} castShadow>
+            <coneGeometry args={[2.3, 5.2, 7]} />
+            <meshStandardMaterial color="#142d17" roughness={0.85} />
+          </instancedMesh>
+          <instancedMesh ref={foliageHighRef} args={[undefined, undefined, treeMatrices.length]} position={[0, 2.2, 0]} castShadow>
+            <coneGeometry args={[1.65, 4.5, 7]} />
+            <meshStandardMaterial color="#1b3b1e" roughness={0.82} />
+          </instancedMesh>
+        </>
+      )}
+    </group>
+  );
+};
+
+export const WorldGenerator: React.FC<{ carZ: number }> = ({ carZ }) => {
+  const [currentChunk, setCurrentChunk] = useState(0);
+
+  useFrame(() => {
+    const idx = Math.floor(-carZ / CHUNK_LENGTH);
+    if (idx !== currentChunk) setCurrentChunk(idx);
+  });
+
+  const chunks = [];
+  for (let i = currentChunk - 1; i <= currentChunk + RENDER_DISTANCE; i++) {
+    chunks.push(<WorldChunk key={i} chunkIndex={i} />);
+  }
+
+  return <group>{chunks}</group>;
+};
+
