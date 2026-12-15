@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CameraMode, TimeOfDay, getRoadPoint, getRoadTangent, getTerrainHeight } from '../utils/procedural';
@@ -23,6 +23,18 @@ export const Vehicle: React.FC<VehicleProps> = ({
   const [braking, setBraking] = useState(false);
   const { camera } = useThree();
 
+  const leftLightTarget = useMemo(() => {
+    const obj = new THREE.Object3D();
+    obj.position.set(-0.65, -0.4, -30);
+    return obj;
+  }, []);
+
+  const rightLightTarget = useMemo(() => {
+    const obj = new THREE.Object3D();
+    obj.position.set(0.65, -0.4, -30);
+    return obj;
+  }, []);
+
   const state = useRef({
     pos: new THREE.Vector3(0, 0.5, 0),
     heading: 0,
@@ -34,6 +46,19 @@ export const Vehicle: React.FC<VehicleProps> = ({
   });
 
   useEffect(() => {
+    const resetToRoad = () => {
+      const z = state.current.pos.z;
+      const roadCenter = getRoadPoint(z);
+      const tangent = getRoadTangent(z);
+      const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
+      const lanePos = roadCenter.clone().addScaledVector(right, 2.2);
+
+      state.current.pos.set(lanePos.x, lanePos.y + 0.5, z);
+      state.current.heading = Math.atan2(-tangent.x, -tangent.z);
+      state.current.speed = 0;
+      state.current.steerAngle = 0;
+    };
+
     const setKey = (e: KeyboardEvent, val: boolean) => {
       const k = e.key.toLowerCase();
       if (k === 'w' || e.key === 'ArrowUp') state.current.keys.w = val;
@@ -41,7 +66,9 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (k === 'a' || e.key === 'ArrowLeft') state.current.keys.a = val;
       if (k === 'd' || e.key === 'ArrowRight') state.current.keys.d = val;
       if (e.code === 'Space') state.current.keys.space = val;
+      if (k === 'r' && val) resetToRoad();
     };
+
     const down = (e: KeyboardEvent) => setKey(e, true);
     const up = (e: KeyboardEvent) => setKey(e, false);
     window.addEventListener('keydown', down);
@@ -55,10 +82,10 @@ export const Vehicle: React.FC<VehicleProps> = ({
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     const s = state.current;
-    const maxSpeed = 34;
+    const maxSpeed = 35;
 
     if (autoDrive) {
-      const lookAheadZ = s.pos.z - 15;
+      const lookAheadZ = s.pos.z - 16;
       const roadCenter = getRoadPoint(lookAheadZ);
       const tangent = getRoadTangent(lookAheadZ);
       const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
@@ -70,13 +97,13 @@ export const Vehicle: React.FC<VehicleProps> = ({
       while (diff < -Math.PI) diff += Math.PI * 2;
 
       s.steerAngle = THREE.MathUtils.lerp(s.steerAngle, THREE.MathUtils.clamp(diff * 2.5, -0.5, 0.5), dt * 6);
-      s.speed = THREE.MathUtils.lerp(s.speed, 23, dt * 1.5);
+      s.speed = THREE.MathUtils.lerp(s.speed, 24, dt * 1.5);
       if (braking) setBraking(false);
     } else {
       const isBrakingNow = s.keys.s || s.keys.space;
       if (isBrakingNow !== braking) setBraking(isBrakingNow);
 
-      if (s.keys.w) s.speed += 14 * dt;
+      if (s.keys.w) s.speed += 14.5 * dt;
       else if (s.keys.s) s.speed -= 24 * dt;
       else s.speed *= Math.pow(0.86, dt);
 
@@ -95,9 +122,8 @@ export const Vehicle: React.FC<VehicleProps> = ({
     s.distance += Math.abs(s.speed) * dt;
     s.wheelSpin -= (s.speed * dt) / 0.36;
 
-    // Ground & Pitch alignment
     const groundY = getTerrainHeight(s.pos.x, s.pos.z);
-    s.pos.y = THREE.MathUtils.lerp(s.pos.y, groundY + 0.45, dt * 18);
+    s.pos.y = THREE.MathUtils.lerp(s.pos.y, groundY + 0.44, dt * 20);
 
     const frontSample = getTerrainHeight(
       s.pos.x - Math.sin(s.heading) * 2.1,
@@ -113,12 +139,11 @@ export const Vehicle: React.FC<VehicleProps> = ({
     if (bodyRef.current) {
       bodyRef.current.rotation.z = THREE.MathUtils.lerp(
         bodyRef.current.rotation.z,
-        -s.steerAngle * (s.speed / maxSpeed) * 0.15,
+        -s.steerAngle * (s.speed / maxSpeed) * 0.14,
         dt * 8
       );
     }
 
-    // Animate Steering & Wheel Spin
     steerPivotRefs.current.forEach((pivot) => {
       if (pivot) pivot.rotation.y = s.steerAngle;
     });
@@ -126,92 +151,142 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (wheel) wheel.rotation.x = s.wheelSpin;
     });
 
-    // Camera tracking
     if (cameraMode === 'chase') {
       const idealOffset = new THREE.Vector3(
-        Math.sin(s.heading) * 7.2,
-        2.65,
-        Math.cos(s.heading) * 7.2
+        Math.sin(s.heading) * 6.8,
+        2.45,
+        Math.cos(s.heading) * 6.8
       );
       camera.position.lerp(s.pos.clone().add(idealOffset), dt * 8);
       camera.lookAt(
-        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 11, 1.15, -Math.cos(s.heading) * 11))
+        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 12, 1.1, -Math.cos(s.heading) * 12))
       );
     } else if (cameraMode === 'hood') {
       camera.position.copy(
-        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 0.55, 1.15, -Math.cos(s.heading) * 0.55))
+        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 0.45, 1.12, -Math.cos(s.heading) * 0.45))
       );
       camera.lookAt(
-        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 22, 0.95, -Math.cos(s.heading) * 22))
+        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 24, 0.95, -Math.cos(s.heading) * 24))
       );
     }
 
     onUpdateTelemetry(Math.abs(Math.round(s.speed * 3.6)), s.distance / 1000, s.pos.z);
   });
-
   const headlightsOn = timeOfDay === 'night' || timeOfDay === 'sunset';
+
+  const wheelConfigs = [
+    { pos: [-0.96, 0.14, -1.35] as [number, number, number], front: true },
+    { pos: [0.96, 0.14, -1.35] as [number, number, number], front: true },
+    { pos: [-0.96, 0.14, 1.35] as [number, number, number], front: false },
+    { pos: [0.96, 0.14, 1.35] as [number, number, number], front: false },
+  ];
 
   return (
     <group ref={carRef}>
       <group ref={bodyRef}>
-        {/* Metallic Grand Tourer Body */}
-        <mesh position={[0, 0.35, 0]} castShadow>
-          <boxGeometry args={[1.92, 0.52, 4.35]} />
-          <meshStandardMaterial color="#f1f5f9" metalness={0.72} roughness={0.2} />
+        <mesh position={[0, 0.34, 0]} castShadow>
+          <boxGeometry args={[1.94, 0.44, 4.4]} />
+          <meshStandardMaterial color="#f8fafc" metalness={0.78} roughness={0.18} />
         </mesh>
 
-        {/* Tinted Glass Cabin */}
-        <mesh position={[0, 0.82, 0.2]} castShadow>
-          <boxGeometry args={[1.64, 0.48, 2.15]} />
-          <meshStandardMaterial color="#0f172a" metalness={0.9} roughness={0.1} />
+        <mesh position={[0, 0.48, -1.35]} rotation={[0.08, 0, 0]} castShadow>
+          <boxGeometry args={[1.82, 0.22, 1.65]} />
+          <meshStandardMaterial color="#f8fafc" metalness={0.78} roughness={0.18} />
         </mesh>
 
-        {/* Side Mirrors */}
-        <mesh position={[-1.02, 0.65, -0.55]}>
-          <boxGeometry args={[0.18, 0.1, 0.14]} />
-          <meshStandardMaterial color="#f1f5f9" metalness={0.7} roughness={0.2} />
-        </mesh>
-        <mesh position={[1.02, 0.65, -0.55]}>
-          <boxGeometry args={[0.18, 0.1, 0.14]} />
-          <meshStandardMaterial color="#f1f5f9" metalness={0.7} roughness={0.2} />
+        <mesh position={[0, 0.92, 0.25]} castShadow>
+          <boxGeometry args={[1.52, 0.12, 1.35]} />
+          <meshStandardMaterial color="#f8fafc" metalness={0.78} roughness={0.18} />
         </mesh>
 
-        {/* Headlights */}
-        {[-0.66, 0.66].map((x, i) => (
-          <mesh key={i} position={[x, 0.38, -2.18]}>
-            <boxGeometry args={[0.36, 0.13, 0.05]} />
+        <mesh position={[0, 0.74, -0.68]} rotation={[-0.68, 0, 0]}>
+          <boxGeometry args={[1.56, 0.08, 0.92]} />
+          <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} />
+        </mesh>
+
+        <mesh position={[0, 0.73, 1.28]} rotation={[0.58, 0, 0]}>
+          <boxGeometry args={[1.54, 0.08, 1.15]} />
+          <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} />
+        </mesh>
+
+        <mesh position={[0, 0.71, 0.28]}>
+          <boxGeometry args={[1.58, 0.36, 1.75]} />
+          <meshStandardMaterial color="#0f172a" metalness={0.95} roughness={0.08} />
+        </mesh>
+
+        <mesh position={[0, 0.61, 2.08]} castShadow>
+          <boxGeometry args={[1.76, 0.07, 0.24]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.6} roughness={0.3} />
+        </mesh>
+
+        <mesh position={[0, 0.26, -2.21]}>
+          <boxGeometry args={[1.2, 0.22, 0.04]} />
+          <meshStandardMaterial color="#090d16" roughness={0.6} />
+        </mesh>
+        <mesh position={[0, 0.14, -2.23]}>
+          <boxGeometry args={[1.92, 0.06, 0.12]} />
+          <meshStandardMaterial color="#1e293b" roughness={0.4} />
+        </mesh>
+
+        <mesh position={[0, 0.18, 2.21]}>
+          <boxGeometry args={[1.65, 0.18, 0.05]} />
+          <meshStandardMaterial color="#0f172a" roughness={0.5} />
+        </mesh>
+        {[-0.55, 0.55].map((x, i) => (
+          <mesh key={i} position={[x, 0.17, 2.24]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.07, 0.07, 0.1, 12]} />
+            <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.15} />
+          </mesh>
+        ))}
+
+        {[-1.02, 1.02].map((x, i) => (
+          <mesh key={i} position={[x, 0.64, -0.45]}>
+            <boxGeometry args={[0.2, 0.09, 0.14]} />
+            <meshStandardMaterial color="#f8fafc" metalness={0.78} roughness={0.18} />
+          </mesh>
+        ))}
+
+        {[-0.68, 0.68].map((x, i) => (
+          <mesh key={i} position={[x, 0.4, -2.21]}>
+            <boxGeometry args={[0.38, 0.1, 0.04]} />
             <meshBasicMaterial color={headlightsOn ? '#fef08a' : '#e2e8f0'} />
           </mesh>
         ))}
 
-        {/* Dynamic Brake / Tail Lights */}
-        {[-0.66, 0.66].map((x, i) => (
-          <mesh key={i} position={[x, 0.42, 2.18]}>
-            <boxGeometry args={[0.42, 0.13, 0.05]} />
-            <meshBasicMaterial color={braking ? '#ff2a2a' : '#991b1b'} />
+        {[-0.68, 0.68].map((x, i) => (
+          <mesh key={i} position={[x, 0.44, 2.21]}>
+            <boxGeometry args={[0.46, 0.1, 0.04]} />
+            <meshBasicMaterial color={braking ? '#ff2a2a' : '#dc2626'} />
           </mesh>
         ))}
 
         {headlightsOn && (
-          <spotLight
-            position={[0, 0.6, -2.1]}
-            target-position={[0, 0, -28]}
-            angle={0.58}
-            penumbra={0.55}
-            intensity={140}
-            distance={95}
-            color="#fef9c3"
-          />
+          <>
+            <primitive object={leftLightTarget} />
+            <primitive object={rightLightTarget} />
+            <spotLight
+              position={[-0.65, 0.45, -2.25]}
+              target={leftLightTarget}
+              angle={0.48}
+              penumbra={0.5}
+              intensity={140}
+              distance={95}
+              color="#fef9c3"
+            />
+            <spotLight
+              position={[0.65, 0.45, -2.25]}
+              target={rightLightTarget}
+              angle={0.48}
+              penumbra={0.5}
+              intensity={140}
+              distance={95}
+              color="#fef9c3"
+            />
+          </>
         )}
       </group>
 
-      {/* 4 Wheels with Front Steering Pivots */}
-      {[
-        { pos: [-0.96, 0.14, -1.35] as [number, number, number], front: true },
-        { pos: [0.96, 0.14, -1.35] as [number, number, number], front: true },
-        { pos: [-0.96, 0.14, 1.35] as [number, number, number], front: false },
-        { pos: [0.96, 0.14, 1.35] as [number, number, number], front: false },
-      ].map((w, idx) => (
+      {wheelConfigs.map((w, idx) => (
         <group
           key={idx}
           position={w.pos}
@@ -225,11 +300,11 @@ export const Vehicle: React.FC<VehicleProps> = ({
             }}
           >
             <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-              <cylinderGeometry args={[0.36, 0.36, 0.28, 18]} />
+              <cylinderGeometry args={[0.36, 0.36, 0.28, 20]} />
               <meshStandardMaterial color="#111827" roughness={0.85} />
             </mesh>
             <mesh rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.21, 0.21, 0.29, 12]} />
+              <cylinderGeometry args={[0.23, 0.23, 0.29, 14]} />
               <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.2} />
             </mesh>
           </group>
@@ -238,4 +313,3 @@ export const Vehicle: React.FC<VehicleProps> = ({
     </group>
   );
 };
-
