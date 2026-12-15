@@ -27,7 +27,9 @@ class CalmSoundEngine {
       return;
     }
 
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     this.ctx = new AudioCtx();
@@ -35,7 +37,7 @@ class CalmSoundEngine {
     this.masterGain.gain.value = this.isMuted ? 0 : 0.45;
     this.masterGain.connect(this.ctx.destination);
 
-    // 1. Warm Engine Hum (Dual detuned oscillators through a low-pass filter)
+    // 1. Warm Engine Hum
     this.engineFilter = this.ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
     this.engineFilter.frequency.value = 110;
@@ -111,14 +113,24 @@ class CalmSoundEngine {
   }
 
   public update(speedKmh: number, isRaining: boolean) {
-    if (!this.isInitialized || !this.ctx || !this.subOsc || !this.purrOsc || !this.engineFilter || !this.engineGain || !this.roadFilter || !this.roadGain || !this.rainGain) {
+    if (
+      !this.isInitialized ||
+      !this.ctx ||
+      !this.subOsc ||
+      !this.purrOsc ||
+      !this.engineFilter ||
+      !this.engineGain ||
+      !this.roadFilter ||
+      !this.roadGain ||
+      !this.rainGain
+    ) {
       return;
     }
 
     const now = this.ctx.currentTime;
     const speedRatio = Math.min(speedKmh / 120, 1);
 
-    // Simulated smooth 4-gear shift curve so RPM rises & settles naturally
+    // Simulated smooth 4-gear shift curve
     const gearMod = (speedRatio * 3.2) % 1;
     const baseFreq = 38 + speedRatio * 48 + gearMod * 16;
 
@@ -133,6 +145,25 @@ class CalmSoundEngine {
 
     // Soft rain patter when rain weather is active
     this.rainGain.gain.setTargetAtTime(isRaining ? 0.22 : 0.0, now, 0.35);
+  }
+
+  public playBlinkerTick(isTickOn: boolean) {
+    if (!this.isInitialized || !this.ctx || !this.masterGain || this.isMuted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(isTickOn ? 920 : 680, now);
+
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+
+    osc.start(now);
+    osc.stop(now + 0.04);
   }
 
   public setMuted(muted: boolean) {
