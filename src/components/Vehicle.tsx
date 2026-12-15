@@ -263,8 +263,9 @@ export const Vehicle: React.FC<VehicleProps> = ({
     const leftAvg = (yFL + yRL) * 0.5;
     const rightAvg = (yFR + yRR) * 0.5;
 
-    const targetPitch = Math.atan2(frontAvg - rearAvg, 2.9);
-    const targetRoll = Math.atan2(leftAvg - rightAvg, 1.96);
+    const targetPitch = THREE.MathUtils.clamp(Math.atan2(frontAvg - rearAvg, 2.9), -0.65, 0.65);
+    const targetRoll = THREE.MathUtils.clamp(Math.atan2(rightAvg - leftAvg, 1.96), -0.65, 0.65);
+
 
     if (carRef.current) {
       carRef.current.position.copy(s.pos);
