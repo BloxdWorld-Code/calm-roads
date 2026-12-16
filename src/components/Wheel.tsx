@@ -1,4 +1,5 @@
 import React from 'react';
+import * as THREE from 'three';
 
 interface WheelProps {
   wheelRef: (el: THREE.Group | null) => void;
@@ -28,7 +29,7 @@ export const Wheel: React.FC<WheelProps> = ({ wheelRef, steerRef, position, isLe
           <meshStandardMaterial color="#111827" roughness={0.88} />
         </mesh>
 
-        {/* Subtle High-Contrast Tire Tread Blocks so spin is visible from above */}
+        {/* High-Contrast Tire Tread Blocks so spin is visible from above */}
         {treadAngles.map((angle, i) => (
           <mesh
             key={i}
