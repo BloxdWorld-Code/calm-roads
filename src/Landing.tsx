@@ -41,7 +41,7 @@ export const Landing: React.FC<LandingProps> = ({
       {/* Top Version & Tag Pill */}
       <div className="flex flex-wrap items-center justify-center gap-2.5 mt-1">
         <span className="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-medium tracking-widest uppercase">
-          v0.2.2 Live
+          v0.2.3 Live
         </span>
         <div className="flex items-center gap-1.5 text-xs uppercase tracking-[0.25em] text-white/80">
           <Sparkles size={13} className="text-amber-300" />
@@ -58,9 +58,9 @@ export const Landing: React.FC<LandingProps> = ({
           An endless procedural highway through golden valleys, red canyons, snowy peaks, and neon cityscapes. No timers. Just drive.
         </p>
 
-        {/* v0.2.2 Release Notes Pill */}
+        {/* v0.2.3 Release Notes Pill */}
         <div className="mt-4 px-4 py-2 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 text-[11px] text-white/85 tracking-wide">
-          <span className="text-amber-300 font-medium">New in v0.2.2:</span> Wet Rain Asphalt Reflections • Glowing City Windows • L Headlight Toggle • Hood Rain Streaks • Live Biome Pill
+          <span className="text-amber-300 font-medium">New in v0.2.3:</span> Tuning Garage • Vanity License Plates • @worldname Cloud Saves • 5-Spoke Suspension • Offline Photo Gallery
         </div>
 
         {/* Quick Setup Selectors */}
