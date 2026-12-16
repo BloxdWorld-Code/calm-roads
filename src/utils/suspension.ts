@@ -30,7 +30,8 @@ export function solveVehicleSuspension(
   const behindRoad = getRoadPoint(posZ - fwdZ * 2.5);
   const roadGroundY = roadCenter.y + 0.04;
   const roadChassisY = roadGroundY + (TIRE_RADIUS - BASE_WHEEL_LOCAL_Y);
-  const roadPitch = Math.atan2(aheadRoad.y - behindRoad.y, 5.0);
+  // Fixed: behind - ahead so +X Euler rotation pitches the -Z nose DOWN on downhills
+  const roadPitch = Math.atan2(behindRoad.y - aheadRoad.y, 5.0);
 
   if (offRoadBlend <= 0.001) {
     return {
@@ -58,7 +59,8 @@ export function solveVehicleSuspension(
   const leftAvg = (yFL + yRL) * 0.5;
   const rightAvg = (yFR + yRR) * 0.5;
 
-  const offPitch = THREE.MathUtils.clamp(Math.atan2(frontAvg - rearAvg, 2.76), -0.58, 0.58);
+  // Fixed: rearAvg - frontAvg matches Three.js +X rotation sign
+  const offPitch = THREE.MathUtils.clamp(Math.atan2(rearAvg - frontAvg, 2.76), -0.58, 0.58);
   const offRoll = THREE.MathUtils.clamp(Math.atan2(rightAvg - leftAvg, 1.96), -0.58, 0.58);
 
   const maxTireGround = Math.max(yFL, yFR, yRL, yRR, yBelly + 0.06);
