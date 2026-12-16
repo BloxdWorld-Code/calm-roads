@@ -78,7 +78,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
     };
   }, []);
 
-   const state = useRef({
+  const state = useRef({
     pos: initialSpawn.pos.clone(),
     heading: initialSpawn.heading,
     speed: 0,
@@ -90,7 +90,6 @@ export const Vehicle: React.FC<VehicleProps> = ({
     telemetryTimer: 0,
     keys: { w: false, a: false, s: false, d: false, space: false },
   });
-
   useEffect(() => {
     if (blinkerMode === 'none') {
       setBlinkOn(false);
@@ -113,6 +112,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       state.current.pos.y + 2.0,
       state.current.pos.z + Math.cos(state.current.heading) * 6.8
     );
+    state.current.camPos.copy(camera.position);
     camera.lookAt(
       state.current.pos.x - Math.sin(state.current.heading) * 12,
       state.current.pos.y + 0.65,
@@ -312,31 +312,52 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (wheel) wheel.rotation.x = s.wheelSpin;
     });
 
-    if (cameraMode === 'chase') {
-      const idealOffset = new THREE.Vector3(
-        Math.sin(s.heading) * 7.2,
-        vehicleType === 'van' ? 2.95 : 2.55,
-        Math.cos(s.heading) * 7.2
-      );
-      const targetCamPos = s.pos.clone().add(idealOffset);
-      const camGroundY = getTerrainHeight(targetCamPos.x, targetCamPos.z);
-      targetCamPos.y = Math.max(targetCamPos.y, camGroundY + 1.85);
+    const camSmooth = 1 - Math.exp(-10 * dt);
 
-      camera.position.lerp(targetCamPos, dt * 9);
+    if (cameraMode === 'chase') {
+      const idealX = s.pos.x + Math.sin(s.heading) * 7.2;
+      const idealZ = s.pos.z + Math.cos(s.heading) * 7.2;
+      const camRoadY = getRoadPoint(idealZ).y;
+      const idealY = Math.max(
+        s.pos.y + (vehicleType === 'van' ? 2.45 : 2.05),
+        camRoadY + 1.85
+      );
+
+      s.camPos.x = THREE.MathUtils.lerp(s.camPos.x, idealX, camSmooth);
+      s.camPos.z = THREE.MathUtils.lerp(s.camPos.z, idealZ, camSmooth);
+      s.camPos.y = THREE.MathUtils.lerp(s.camPos.y, idealY, camSmooth * 0.75);
+
+      camera.position.copy(s.camPos);
       camera.lookAt(
-        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 12, 1.25, -Math.cos(s.heading) * 12))
+        s.pos.x - Math.sin(s.heading) * 14,
+        s.pos.y + 0.75,
+        s.pos.z - Math.cos(s.heading) * 14
       );
     } else if (cameraMode === 'hood') {
       const hoodHeight = vehicleType === 'van' ? 1.48 : 1.18;
-      camera.position.copy(
-        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 0.65, hoodHeight, -Math.cos(s.heading) * 0.65))
+      camera.position.set(
+        s.pos.x - Math.sin(s.heading) * 0.65,
+        s.pos.y + hoodHeight,
+        s.pos.z - Math.cos(s.heading) * 0.65
       );
       camera.lookAt(
-        s.pos.clone().add(new THREE.Vector3(-Math.sin(s.heading) * 24, hoodHeight - 0.15, -Math.cos(s.heading) * 24))
+        s.pos.x - Math.sin(s.heading) * 24,
+        s.pos.y + hoodHeight - 0.15,
+        s.pos.z - Math.cos(s.heading) * 24
       );
     }
 
-    onUpdateTelemetry(Math.abs(Math.round(s.speed * 3.6)), s.distance / 1000, s.pos.x, s.pos.z, s.heading);
+    s.telemetryTimer += dt;
+    if (s.telemetryTimer >= 0.1) {
+      s.telemetryTimer = 0;
+      onUpdateTelemetry(
+        Math.abs(Math.round(s.speed * 3.6)),
+        s.distance / 1000,
+        s.pos.x,
+        s.pos.z,
+        s.heading
+      );
+    }
   });
   const leftBlinkerLit = blinkerMode === 'left' && blinkOn;
   const rightBlinkerLit = blinkerMode === 'right' && blinkOn;
