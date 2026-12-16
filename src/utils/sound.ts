@@ -2,26 +2,22 @@ class CalmSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
 
-  // Engine oscillators
   private subOsc: OscillatorNode | null = null;
   private purrOsc: OscillatorNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
 
-  // Tire & Wind noise
   private roadFilter: BiquadFilterNode | null = null;
   private roadGain: GainNode | null = null;
 
-  // Rain ambience
   private rainFilter: BiquadFilterNode | null = null;
   private rainGain: GainNode | null = null;
 
   private isMuted = false;
-   private masterVol = 0.45;
+  private isInitialized = false;
+  private masterVol = 0.45;
   private engineVol = 1.0;
   private rainVol = 1.0;
-
-  private isInitialized = false;
 
   public init() {
     if (this.isInitialized) {
@@ -38,17 +34,16 @@ class CalmSoundEngine {
 
     this.ctx = new AudioCtx();
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = this.isMuted ? 0 : 0.45;
+    this.masterGain.gain.value = this.isMuted ? 0 : this.masterVol;
     this.masterGain.connect(this.ctx.destination);
 
-    // 1. Warm Engine Hum
     this.engineFilter = this.ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
     this.engineFilter.frequency.value = 110;
     this.engineFilter.Q.value = 2.2;
 
     this.engineGain = this.ctx.createGain();
-    this.engineGain.gain.value = 0.22;
+    this.engineGain.gain.value = 0.22 * this.engineVol;
 
     this.subOsc = this.ctx.createOscillator();
     this.subOsc.type = 'triangle';
@@ -66,7 +61,6 @@ class CalmSoundEngine {
     this.subOsc.start();
     this.purrOsc.start();
 
-    // 2. Shared Pink/Brown Noise Buffer for Tires, Wind & Rain
     const bufferSize = this.ctx.sampleRate * 3;
     const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
@@ -78,7 +72,6 @@ class CalmSoundEngine {
       data[i] *= 2.8;
     }
 
-    // Road / Tire + Wind Rush
     const roadSource = this.ctx.createBufferSource();
     roadSource.buffer = noiseBuffer;
     roadSource.loop = true;
@@ -96,7 +89,6 @@ class CalmSoundEngine {
     this.roadGain.connect(this.masterGain);
     roadSource.start();
 
-    // Rain Ambience
     const rainSource = this.ctx.createBufferSource();
     rainSource.buffer = noiseBuffer;
     rainSource.loop = true;
@@ -134,21 +126,18 @@ class CalmSoundEngine {
     const now = this.ctx.currentTime;
     const speedRatio = Math.min(speedKmh / 120, 1);
 
-    // Simulated smooth 4-gear shift curve
     const gearMod = (speedRatio * 3.2) % 1;
     const baseFreq = 38 + speedRatio * 48 + gearMod * 16;
 
     this.subOsc.frequency.setTargetAtTime(baseFreq, now, 0.08);
     this.purrOsc.frequency.setTargetAtTime(baseFreq * 2.01, now, 0.08);
     this.engineFilter.frequency.setTargetAtTime(95 + speedRatio * 260 + gearMod * 70, now, 0.08);
-    this.engineGain.gain.setTargetAtTime(0.18 + speedRatio * 0.16, now, 0.1);
+    this.engineGain.gain.setTargetAtTime((0.18 + speedRatio * 0.16) * this.engineVol, now, 0.1);
 
-    // Tire & wind noise scales smoothly with speed
     this.roadFilter.frequency.setTargetAtTime(180 + speedRatio * 520, now, 0.1);
     this.roadGain.gain.setTargetAtTime(speedRatio * 0.38, now, 0.12);
 
-    // Soft rain patter when rain weather is active
-    this.rainGain.gain.setTargetAtTime(isRaining ? 0.22 : 0.0, now, 0.35);
+    this.rainGain.gain.setTargetAtTime((isRaining ? 0.22 : 0.0) * this.rainVol, now, 0.35);
   }
 
   public playBlinkerTick(isTickOn: boolean) {
@@ -169,6 +158,7 @@ class CalmSoundEngine {
     osc.start(now);
     osc.stop(now + 0.04);
   }
+
   public playCollisionBump(intensity: number) {
     if (!this.isInitialized || !this.ctx || !this.masterGain || this.isMuted) return;
     const now = this.ctx.currentTime;
@@ -191,11 +181,20 @@ class CalmSoundEngine {
     osc.stop(now + 0.24);
   }
 
+  public setMix(master: number, engine: number, rain: number) {
+    this.masterVol = Math.max(0, Math.min(1, master)) * 0.75;
+    this.engineVol = Math.max(0, Math.min(1.5, engine));
+    this.rainVol = Math.max(0, Math.min(1.5, rain));
+    if (this.masterGain && this.ctx && !this.isMuted) {
+      this.masterGain.gain.setTargetAtTime(this.masterVol, this.ctx.currentTime, 0.05);
+    }
+  }
+
   public setMuted(muted: boolean) {
     this.isMuted = muted;
     if (!this.isInitialized) this.init();
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.45, this.ctx.currentTime, 0.05);
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : this.masterVol, this.ctx.currentTime, 0.05);
     }
   }
 }
