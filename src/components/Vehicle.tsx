@@ -73,7 +73,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
     const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
     const lanePos = road.clone().addScaledVector(right, 2.2);
     return {
-      pos: new THREE.Vector3(lanePos.x, lanePos.y + 0.52, 0),
+      pos: new THREE.Vector3(lanePos.x, lanePos.y + 0.50, 0),
       heading: Math.atan2(-tangent.x, -tangent.z),
     };
   }, []);
@@ -123,7 +123,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
       const lanePos = roadCenter.clone().addScaledVector(right, 2.2);
 
-      state.current.pos.set(lanePos.x, lanePos.y + 0.52, z);
+      state.current.pos.set(lanePos.x, lanePos.y + 0.50, z);
       state.current.heading = Math.atan2(-tangent.x, -tangent.z);
       state.current.speed = 0;
       state.current.steerAngle = 0;
@@ -241,38 +241,57 @@ export const Vehicle: React.FC<VehicleProps> = ({
     s.distance += Math.abs(s.speed) * dt;
     s.wheelSpin -= (s.speed * dt) / 0.36;
 
-    const cosH = Math.cos(s.heading);
-    const sinH = Math.sin(s.heading);
-    const sampleWheelY = (lx: number, lz: number) => {
-      const wx = s.pos.x + lx * cosH + lz * sinH;
-      const wz = s.pos.z - lx * sinH + lz * cosH;
-      return getTerrainHeight(wx, wz);
-    };
+    const fwdX = -Math.sin(s.heading);
+    const fwdZ = -Math.cos(s.heading);
+    const rightX = Math.cos(s.heading);
+    const rightZ = -Math.sin(s.heading);
 
-    const yFL = sampleWheelY(-0.98, -1.45);
-    const yFR = sampleWheelY(0.98, -1.45);
-    const yRL = sampleWheelY(-0.98, 1.45);
-    const yRR = sampleWheelY(0.98, 1.45);
-    const yCenter = getTerrainHeight(s.pos.x, s.pos.z);
+    const roadCenterNow = getRoadPoint(s.pos.z);
+    const onAsphalt = Math.abs(s.pos.x - roadCenterNow.x) < 7.2;
 
-    const avgY = (yFL + yFR + yRL + yRR) * 0.25;
-    const supportY = Math.max(avgY, yCenter);
-    s.pos.y = THREE.MathUtils.lerp(s.pos.y, supportY + 0.52, dt * 18);
+    let targetY = roadCenterNow.y + 0.50;
+    let targetPitch = 0;
+    let targetRoll = 0;
 
-    const frontAvg = (yFL + yFR) * 0.5;
-    const rearAvg = (yRL + yRR) * 0.5;
-    const leftAvg = (yFL + yRL) * 0.5;
-    const rightAvg = (yFR + yRR) * 0.5;
+    if (onAsphalt) {
+      const aheadRoad = getRoadPoint(s.pos.z + fwdZ * 2.5);
+      const behindRoad = getRoadPoint(s.pos.z - fwdZ * 2.5);
+      targetY = roadCenterNow.y + 0.50;
+      targetPitch = Math.atan2(aheadRoad.y - behindRoad.y, 5.0);
+      targetRoll = 0;
+    } else {
+      const sampleWheel = (rightOff: number, fwdOff: number) =>
+        getTerrainHeight(
+          s.pos.x + rightX * rightOff + fwdX * fwdOff,
+          s.pos.z + rightZ * rightOff + fwdZ * fwdOff
+        );
 
-    const targetPitch = THREE.MathUtils.clamp(Math.atan2(frontAvg - rearAvg, 2.9), -0.65, 0.65);
-    const targetRoll = THREE.MathUtils.clamp(Math.atan2(rightAvg - leftAvg, 1.96), -0.65, 0.65);
+      const yFL = sampleWheel(-0.95, 1.45);
+      const yFR = sampleWheel(0.95, 1.45);
+      const yRL = sampleWheel(-0.95, -1.45);
+      const yRR = sampleWheel(0.95, -1.45);
+      const yCenter = getTerrainHeight(s.pos.x, s.pos.z);
+
+      const supportY = Math.max((yFL + yFR + yRL + yRR) * 0.25, yCenter);
+      targetY = supportY + 0.52;
+
+      const frontAvg = (yFL + yFR) * 0.5;
+      const rearAvg = (yRL + yRR) * 0.5;
+      const leftAvg = (yFL + yRL) * 0.5;
+      const rightAvg = (yFR + yRR) * 0.5;
+
+      targetPitch = THREE.MathUtils.clamp(Math.atan2(frontAvg - rearAvg, 2.9), -0.55, 0.55);
+      targetRoll = THREE.MathUtils.clamp(Math.atan2(rightAvg - leftAvg, 1.9), -0.55, 0.55);
+    }
+
+    s.pos.y = THREE.MathUtils.lerp(s.pos.y, targetY, dt * 16);
 
     if (carRef.current) {
       carRef.current.position.copy(s.pos);
       carRef.current.rotation.order = 'YXZ';
       carRef.current.rotation.y = s.heading;
-      carRef.current.rotation.x = THREE.MathUtils.lerp(carRef.current.rotation.x, targetPitch, dt * 12);
-      carRef.current.rotation.z = THREE.MathUtils.lerp(carRef.current.rotation.z, targetRoll, dt * 12);
+      carRef.current.rotation.x = THREE.MathUtils.lerp(carRef.current.rotation.x, targetPitch, dt * 10);
+      carRef.current.rotation.z = THREE.MathUtils.lerp(carRef.current.rotation.z, targetRoll, dt * 10);
     }
 
     if (bodyRef.current) {
