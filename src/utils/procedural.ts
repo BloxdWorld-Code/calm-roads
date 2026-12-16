@@ -45,9 +45,9 @@ export function getRoadTangent(z: number): THREE.Vector3 {
 export function getTerrainHeight(x: number, z: number): number {
   const roadCenter = getRoadPoint(z);
   const distToRoad = Math.abs(x - roadCenter.x);
-  const roadHalfWidth = 7.8;
+  const roadHalfWidth = 8.2;
 
-  if (distToRoad < roadHalfWidth) {
+  if (distToRoad <= roadHalfWidth) {
     return roadCenter.y - 0.04;
   }
 
@@ -56,8 +56,8 @@ export function getTerrainHeight(x: number, z: number): number {
     noise2D(x * 0.014, z * 0.014) * 9 +
     Math.abs(noise2D(x * 0.0014, z * 0.0014)) * 68;
 
-  const blendFactor = THREE.MathUtils.smoothstep(distToRoad, roadHalfWidth, roadHalfWidth + 38);
-  return THREE.MathUtils.lerp(roadCenter.y - 0.18, roadCenter.y + hillNoise - 5, blendFactor);
+  const blendFactor = THREE.MathUtils.smoothstep(distToRoad, roadHalfWidth, roadHalfWidth + 42);
+  return THREE.MathUtils.lerp(roadCenter.y - 0.04, roadCenter.y + hillNoise - 5, blendFactor);
 }
 
 // Procedural PBR Asphalt Texture Generator
@@ -73,7 +73,6 @@ export function getAsphaltTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#25282c';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Mineral aggregate grain
   for (let i = 0; i < 45000; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
@@ -82,7 +81,6 @@ export function getAsphaltTexture(): THREE.CanvasTexture {
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Subtle tire wear tracks
   const grad = ctx.createLinearGradient(0, 0, 512, 0);
   grad.addColorStop(0, 'rgba(0,0,0,0.25)');
   grad.addColorStop(0.28, 'rgba(0,0,0,0.4)');
@@ -92,7 +90,6 @@ export function getAsphaltTexture(): THREE.CanvasTexture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
 
-  // White shoulder edge lines
   ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
   ctx.fillRect(14, 0, 8, 512);
   ctx.fillRect(490, 0, 8, 512);
@@ -105,7 +102,7 @@ export function getAsphaltTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-// Procedural Biome Terrain Textures (Grass Blades, Canyon Sand, Snow, City Concrete)
+// Procedural Biome Terrain Textures
 const biomeTextureCache: Record<string, THREE.CanvasTexture> = {};
 
 export function getTerrainTexture(biomeId: 'forest' | 'desert' | 'snow' | 'city'): THREE.CanvasTexture {
