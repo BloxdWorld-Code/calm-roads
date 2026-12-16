@@ -20,6 +20,7 @@ import {
   Settings,
   Keyboard,
   Disc,
+  Lightbulb,
 } from 'lucide-react';
 import * as THREE from 'three';
 import { WorldGenerator } from './components/WorldGenerator';
@@ -28,7 +29,7 @@ import { MiniMap, TouchControls } from './components/ControlsOverlay';
 import { Traffic, TrafficDensity, TrafficCollider } from './components/Traffic';
 import { Landing } from './Landing';
 import { CameraMode, GameState, TimeOfDay, VehicleType, WeatherType } from './utils/procedural';
-import { BiomeType } from './utils/biomes';
+import { BiomeType, getActiveBiome } from './utils/biomes';
 import { soundEngine } from './utils/sound';
 
 const PAINT_COLORS = [
@@ -74,7 +75,6 @@ const RainSystem: React.FC<{ carZ: number }> = ({ carZ }) => {
     </points>
   );
 };
-
 const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: number }> = ({
   timeOfDay,
   weather,
@@ -136,6 +136,7 @@ const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: n
     </>
   );
 };
+
 export function App() {
   const basePath = '';
   const [isPlaying, setIsPlaying] = useState(() =>
@@ -148,6 +149,7 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [controlMode, setControlMode] = useState<'keyboard' | 'touch'>('keyboard');
   const [traffic, setTraffic] = useState<TrafficDensity>('light');
+  const [headlightsOn, setHeadlightsOn] = useState(true);
 
   const virtualInputs = useRef<VirtualInputs>({
     steer: 0,
@@ -168,7 +170,6 @@ export function App() {
     paintColor: '#f8fafc',
     biome: 'auto',
   });
-
   useEffect(() => {
     const onPopState = () => {
       setIsPlaying(window.location.pathname.endsWith('/play') || window.location.hash === '#/play');
@@ -247,11 +248,17 @@ export function App() {
   const times: Array<TimeOfDay> = ['morning', 'sunset', 'night'];
   const weathers: Array<WeatherType> = ['clear', 'foggy', 'rain'];
   const trafficLevels: Array<TrafficDensity> = ['off', 'light', 'busy'];
+
   return (
     <div className="relative w-full h-full select-none font-sans text-white">
-      <Canvas shadows dpr={[1, 2]} camera={{ fov: 60, near: 0.2, far: 1000, position: [0, 3, 8] }}>
+      <Canvas shadows dpr={[1, 2]} camera={{ fov: 60, near: 0.2, far: 1800, position: [0, 3, 8] }}>
         <Atmosphere timeOfDay={gameState.timeOfDay} weather={gameState.weather} carZ={carPose.z} />
-        <WorldGenerator carZ={carPose.z} selectedBiome={gameState.biome} />
+        <WorldGenerator
+          carZ={carPose.z}
+          selectedBiome={gameState.biome}
+          weather={gameState.weather}
+          timeOfDay={gameState.timeOfDay}
+        />
         <Traffic
           carZ={carPose.z}
           density={traffic}
@@ -264,6 +271,8 @@ export function App() {
           paused={photoMode}
           cameraMode={isPlaying && !photoMode ? gameState.cameraMode : 'chase'}
           timeOfDay={gameState.timeOfDay}
+          headlightsOn={headlightsOn}
+          onToggleHeadlights={() => setHeadlightsOn((prev) => !prev)}
           vehicleType={gameState.vehicle}
           paintColor={gameState.paintColor}
           virtualInputs={virtualInputs}
@@ -272,7 +281,6 @@ export function App() {
         />
         {isPlaying && (gameState.cameraMode === 'orbit' || photoMode) && <OrbitControls />}
       </Canvas>
-
       {!isPlaying && (
         <Landing
           selectedVehicle={gameState.vehicle}
@@ -297,6 +305,17 @@ export function App() {
 
       {isPlaying && !photoMode && (
         <>
+          {gameState.cameraMode === 'hood' && gameState.weather === 'rain' && (
+            <div
+              className="pointer-events-none fixed inset-0 z-10 opacity-45"
+              style={{
+                backgroundImage:
+                  'radial-gradient(circle at 18% 24%, rgba(255,255,255,0.45) 1px, transparent 2px), radial-gradient(circle at 82% 35%, rgba(255,255,255,0.4) 1.5px, transparent 3px), radial-gradient(circle at 12% 68%, rgba(255,255,255,0.35) 1px, transparent 3px), radial-gradient(circle at 88% 72%, rgba(255,255,255,0.4) 1px, transparent 2.5px), linear-gradient(175deg, rgba(255,255,255,0.06) 0%, transparent 40%, rgba(255,255,255,0.05) 100%)',
+                backgroundSize: '180px 220px, 210px 260px, 160px 200px, 190px 240px, 100% 100%',
+              }}
+            />
+          )}
+
           {controlMode === 'touch' && (
             <TouchControls
               onSteerChange={(steer) => {
@@ -325,7 +344,7 @@ export function App() {
                 <div>
                   <h1 className="text-2xl font-light tracking-widest uppercase drop-shadow">Calm Roads</h1>
                   <p className="text-xs text-white/75 tracking-wider mt-0.5">
-                    WASD / Arrows • Q/E Blinkers • P Photo Mode • R Reset
+                    WASD / Arrows • L Lights • Q/E Blinkers • P Photo Mode • R Reset
                   </p>
                 </div>
               </div>
@@ -351,7 +370,10 @@ export function App() {
                   {times.map((t) => (
                     <button
                       key={t}
-                      onClick={() => setGameState((p) => ({ ...p, timeOfDay: t }))}
+                      onClick={() => {
+                        setGameState((p) => ({ ...p, timeOfDay: t }));
+                        setHeadlightsOn(t === 'night' || t === 'sunset');
+                      }}
                       className={`p-2 rounded-xl transition ${gameState.timeOfDay === t ? 'bg-white/25' : 'hover:bg-white/10'}`}
                       title={t}
                     >
@@ -376,6 +398,16 @@ export function App() {
                   ))}
 
                   <div className="w-px h-5 bg-white/15 mx-1" />
+
+                  <button
+                    onClick={() => setHeadlightsOn((prev) => !prev)}
+                    className={`p-2 rounded-xl transition ${
+                      headlightsOn ? 'bg-amber-400/30 text-amber-200' : 'hover:bg-white/10'
+                    }`}
+                    title="Toggle Headlights (L)"
+                  >
+                    <Lightbulb size={18} />
+                  </button>
 
                   <button
                     onClick={() => setShowMiniMap((prev) => !prev)}
@@ -431,7 +463,7 @@ export function App() {
                       }`}
                     >
                       <Disc size={15} />
-                      <span>Pedals & Steering Wheel</span>
+                      <span>Pedals &amp; Steering Wheel</span>
                     </button>
 
                     <span className="text-[11px] uppercase tracking-widest text-white/60 px-1 mt-1.5">
@@ -466,6 +498,11 @@ export function App() {
                 <div>
                   <span className="text-xl font-light tabular-nums">{gameState.distance.toFixed(1)}</span>
                   <span className="text-xs text-white/70 ml-1">KM</span>
+                </div>
+                <div className="hidden sm:block border-l border-white/15 pl-5">
+                  <span className="text-xs uppercase tracking-widest text-amber-200/90">
+                    {getActiveBiome(gameState.biome, carPose.z).label}
+                  </span>
                 </div>
               </div>
 
