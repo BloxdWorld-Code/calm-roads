@@ -25,6 +25,8 @@ interface VehicleProps {
   paused: boolean;
   cameraMode: CameraMode;
   timeOfDay: TimeOfDay;
+  headlightsOn: boolean;
+  onToggleHeadlights: () => void;
   vehicleType: VehicleType;
   paintColor: string;
   virtualInputs: React.MutableRefObject<VirtualInputs>;
@@ -36,7 +38,8 @@ export const Vehicle: React.FC<VehicleProps> = ({
   autoDrive,
   paused,
   cameraMode,
-  timeOfDay,
+  headlightsOn,
+  onToggleHeadlights,
   vehicleType,
   paintColor,
   virtualInputs,
@@ -135,6 +138,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (k === 'd' || e.key === 'ArrowRight') state.current.keys.d = val;
       if (e.code === 'Space') state.current.keys.space = val;
       if (k === 'r' && val) resetToRoad();
+      if (k === 'l' && val) onToggleHeadlights();
       if (k === 'q' && val) {
         soundEngine.init();
         setBlinkerMode((prev) => (prev === 'left' ? 'none' : 'left'));
@@ -153,7 +157,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [camera]);
+  }, [camera, onToggleHeadlights]);
 
   useFrame((_, rawDelta) => {
     if (paused) return;
@@ -200,12 +204,10 @@ export const Vehicle: React.FC<VehicleProps> = ({
     s.pos.x += -Math.sin(s.heading) * s.speed * dt;
     s.pos.z += -Math.cos(s.heading) * s.speed * dt;
 
-    // Elastic bounce-back momentum & decay
     s.pos.x += s.bounceVel.x * dt;
     s.pos.z += s.bounceVel.z * dt;
     s.bounceVel.multiplyScalar(Math.pow(0.03, dt));
 
-    // Check collisions against AI traffic vehicles
     const playerRadius = 1.95;
     for (const ai of collidersRef.current) {
       const dx = s.pos.x - ai.x;
@@ -239,7 +241,6 @@ export const Vehicle: React.FC<VehicleProps> = ({
     s.distance += Math.abs(s.speed) * dt;
     s.wheelSpin -= (s.speed * dt) / 0.36;
 
-    // 4-Wheel Ground Contact Sampling
     const cosH = Math.cos(s.heading);
     const sinH = Math.sin(s.heading);
     const sampleWheelY = (lx: number, lz: number) => {
@@ -265,7 +266,6 @@ export const Vehicle: React.FC<VehicleProps> = ({
 
     const targetPitch = THREE.MathUtils.clamp(Math.atan2(frontAvg - rearAvg, 2.9), -0.65, 0.65);
     const targetRoll = THREE.MathUtils.clamp(Math.atan2(rightAvg - leftAvg, 1.96), -0.65, 0.65);
-
 
     if (carRef.current) {
       carRef.current.position.copy(s.pos);
@@ -316,7 +316,6 @@ export const Vehicle: React.FC<VehicleProps> = ({
 
     onUpdateTelemetry(Math.abs(Math.round(s.speed * 3.6)), s.distance / 1000, s.pos.x, s.pos.z, s.heading);
   });
-  const headlightsOn = timeOfDay === 'night' || timeOfDay === 'sunset';
   const leftBlinkerLit = blinkerMode === 'left' && blinkOn;
   const rightBlinkerLit = blinkerMode === 'right' && blinkOn;
 
