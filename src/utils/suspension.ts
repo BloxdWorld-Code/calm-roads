@@ -26,12 +26,16 @@ export function solveVehicleSuspension(
   const distFromCenter = Math.abs(posX - roadCenter.x);
   const offRoadBlend = THREE.MathUtils.smoothstep(distFromCenter, 6.2, 8.0);
 
-  const aheadRoad = getRoadPoint(posZ + fwdZ * 2.5);
-  const behindRoad = getRoadPoint(posZ - fwdZ * 2.5);
+  // Sample road elevation 2.5m ahead and 2.5m behind along the car's actual travel direction
+  const zAhead = posZ + fwdZ * 2.5;
+  const zBehind = posZ - fwdZ * 2.5;
+  const aheadRoad = getRoadPoint(zAhead);
+  const behindRoad = getRoadPoint(zBehind);
+
   const roadGroundY = roadCenter.y + 0.04;
   const roadChassisY = roadGroundY + (TIRE_RADIUS - BASE_WHEEL_LOCAL_Y);
-  // Fixed: behind - ahead so +X Euler rotation pitches the -Z nose DOWN on downhills
-  const roadPitch = Math.atan2(behindRoad.y - aheadRoad.y, 5.0);
+  // +X rotation in Three.js lifts -Z (nose) UP, so uphill (ahead > behind) is POSITIVE
+  const roadPitch = Math.atan2(aheadRoad.y - behindRoad.y, 5.0);
 
   if (offRoadBlend <= 0.001) {
     return {
@@ -42,6 +46,7 @@ export function solveVehicleSuspension(
     };
   }
 
+  // Sample exact rendered terrain height under all 4 tires + center belly pan
   const sampleTire = (rightOff: number, fwdOff: number) =>
     getRenderedGroundHeight(
       posX + rightX * rightOff + fwdX * fwdOff,
@@ -59,13 +64,14 @@ export function solveVehicleSuspension(
   const leftAvg = (yFL + yRL) * 0.5;
   const rightAvg = (yFR + yRR) * 0.5;
 
-  // Fixed: rearAvg - frontAvg matches Three.js +X rotation sign
-  const offPitch = THREE.MathUtils.clamp(Math.atan2(rearAvg - frontAvg, 2.76), -0.58, 0.58);
-  const offRoll = THREE.MathUtils.clamp(Math.atan2(rightAvg - leftAvg, 1.96), -0.58, 0.58);
+  // +X lifts -Z (front) UP -> frontAvg - rearAvg
+  const offPitch = THREE.MathUtils.clamp(Math.atan2(frontAvg - rearAvg, 2.76), -0.65, 0.65);
+  // +Z lifts +X (right) UP -> rightAvg - leftAvg
+  const offRoll = THREE.MathUtils.clamp(Math.atan2(rightAvg - leftAvg, 1.96), -0.65, 0.65);
 
-  const maxTireGround = Math.max(yFL, yFR, yRL, yRR, yBelly + 0.06);
+  const maxTireGround = Math.max(yFL, yFR, yRL, yRR, yBelly + 0.05);
   const avgTireGround = (yFL + yFR + yRL + yRR) * 0.25;
-  const supportGround = THREE.MathUtils.lerp(avgTireGround, maxTireGround, 0.65);
+  const supportGround = THREE.MathUtils.lerp(avgTireGround, maxTireGround, 0.6);
 
   const offChassisY = supportGround + (TIRE_RADIUS - BASE_WHEEL_LOCAL_Y) + 0.02;
 
