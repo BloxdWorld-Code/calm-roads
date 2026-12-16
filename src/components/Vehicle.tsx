@@ -78,7 +78,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
     };
   }, []);
 
-  const state = useRef({
+   const state = useRef({
     pos: initialSpawn.pos.clone(),
     heading: initialSpawn.heading,
     speed: 0,
@@ -86,8 +86,11 @@ export const Vehicle: React.FC<VehicleProps> = ({
     wheelSpin: 0,
     distance: 0,
     bounceVel: new THREE.Vector3(0, 0, 0),
+    camPos: new THREE.Vector3(0, 4, 8),
+    telemetryTimer: 0,
     keys: { w: false, a: false, s: false, d: false, space: false },
   });
+
   useEffect(() => {
     if (blinkerMode === 'none') {
       setBlinkOn(false);
