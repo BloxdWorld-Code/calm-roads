@@ -23,6 +23,7 @@ import {
   Lightbulb,
   FolderHeart,
   Aperture,
+  Wrench,
 } from 'lucide-react';
 import * as THREE from 'three';
 import { WorldGenerator } from './components/WorldGenerator';
@@ -30,11 +31,14 @@ import { Vehicle, VirtualInputs, SpawnOverride } from './components/Vehicle';
 import { MiniMap, TouchControls } from './components/ControlsOverlay';
 import { Traffic, TrafficDensity, TrafficCollider } from './components/Traffic';
 import { SaveHubModal } from './components/SaveHubModal';
+import { Garage } from './components/Garage';
 import { Landing } from './Landing';
 import { CameraMode, GameState, TimeOfDay, VehicleType, WeatherType } from './utils/procedural';
 import { BiomeType, getActiveBiome } from './utils/biomes';
 import {
   AudioMix,
+  CarCustomization,
+  DEFAULT_CAR_CUSTOMIZATION,
   WorldSave,
   getUrlWorldSlug,
   getWorld,
@@ -44,7 +48,6 @@ import {
   setUrlWorldSlug,
 } from './utils/db';
 import { soundEngine } from './utils/sound';
-
 const PAINT_COLORS = [
   { name: 'Glacier White', hex: '#f8fafc' },
   { name: 'Sunset Copper', hex: '#ea580c' },
@@ -53,6 +56,7 @@ const PAINT_COLORS = [
   { name: 'Sunburst Gold', hex: '#eab308' },
   { name: 'Obsidian', hex: '#1e293b' },
 ];
+
 const RainSystem: React.FC<{ carZ: number }> = ({ carZ }) => {
   const ref = useRef<THREE.Points>(null);
   const count = 2800;
@@ -87,7 +91,6 @@ const RainSystem: React.FC<{ carZ: number }> = ({ carZ }) => {
     </points>
   );
 };
-
 const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: number }> = ({
   timeOfDay,
   weather,
@@ -156,8 +159,10 @@ export function App() {
   const [worldSlug, setWorldSlug] = useState<string>(() => getUrlWorldSlug() || '@zen-drive');
   const [worldName, setWorldName] = useState<string>('Zen Drive');
   const [audioMix, setAudioMix] = useState<AudioMix>({ master: 0.6, engine: 1.0, rain: 1.0 });
+  const [customization, setCustomization] = useState<CarCustomization>(DEFAULT_CAR_CUSTOMIZATION);
   const [spawnOverride, setSpawnOverride] = useState<SpawnOverride | null>(null);
   const [showSaveHub, setShowSaveHub] = useState(false);
+  const [showGarage, setShowGarage] = useState(false);
   const [photoFlash, setPhotoFlash] = useState(false);
 
   const [carPose, setCarPose] = useState({ x: 0, z: 0, heading: 0 });
@@ -165,7 +170,9 @@ export function App() {
   const [photoMode, setPhotoMode] = useState(false);
   const [showMiniMap, setShowMiniMap] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
-  const [controlMode, setControlMode] = useState<'keyboard' | 'touch'>('keyboard');
+  const [controlMode, setControlMode] = useState<'keyboard' | 'touch'>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard'
+  );
   const [traffic, setTraffic] = useState<TrafficDensity>('light');
   const [headlightsOn, setHeadlightsOn] = useState(true);
 
@@ -196,13 +203,18 @@ export function App() {
     setAudioMix(w.audio);
     soundEngine.setMix(w.audio.master, w.audio.engine, w.audio.rain);
     setHeadlightsOn(w.timeOfDay === 'night' || w.timeOfDay === 'sunset');
+    if (w.customization) {
+      setCustomization(w.customization);
+    } else {
+      setCustomization((prev) => ({ ...prev, paintColor: w.paintColor }));
+    }
     setGameState((prev) => ({
       ...prev,
       biome: w.biome,
       timeOfDay: w.timeOfDay,
       weather: w.weather,
       vehicle: w.vehicle,
-      paintColor: w.paintColor,
+      paintColor: w.customization?.paintColor || w.paintColor,
       distance: w.distance,
     }));
     setCarPose({ x: w.posX, z: w.posZ, heading: w.heading });
@@ -214,7 +226,6 @@ export function App() {
       distance: w.distance,
     });
   }, []);
-
   useEffect(() => {
     const initialSlug = getUrlWorldSlug() || '@zen-drive';
     setUrlWorldSlug(initialSlug, isPlaying);
@@ -233,14 +244,15 @@ export function App() {
       weather: gameState.weather,
       traffic,
       vehicle: gameState.vehicle,
-      paintColor: gameState.paintColor,
+      paintColor: customization.paintColor,
+      customization,
       posX: carPose.x,
       posZ: carPose.z,
       heading: carPose.heading,
       distance: gameState.distance,
       audio: audioMix,
     }),
-    [worldSlug, worldName, gameState, traffic, carPose, audioMix]
+    [worldSlug, worldName, gameState, traffic, customization, carPose, audioMix]
   );
 
   useEffect(() => {
@@ -250,6 +262,7 @@ export function App() {
     }, 3000);
     return () => clearInterval(timer);
   }, [isPlaying, buildCurrentWorldSave]);
+
   useEffect(() => {
     const onPopState = () => {
       setIsPlaying(window.location.pathname.includes('/play') || window.location.hash === '#/play');
@@ -304,7 +317,6 @@ export function App() {
       dataUrl,
     });
   };
-
   const handleTelemetry = useCallback((speed: number, distance: number, x: number, z: number, heading: number) => {
     setCarPose((prev) => {
       if (Math.abs(prev.z - z) < 2 && Math.abs(prev.x - x) < 2 && Math.abs(prev.heading - heading) < 0.05) {
@@ -351,6 +363,7 @@ export function App() {
   const times: Array<TimeOfDay> = ['morning', 'sunset', 'night'];
   const weathers: Array<WeatherType> = ['clear', 'foggy', 'rain'];
   const trafficLevels: Array<TrafficDensity> = ['off', 'light', 'busy'];
+
   return (
     <div className="relative w-full h-full select-none font-sans text-white">
       <Canvas
@@ -381,7 +394,8 @@ export function App() {
           headlightsOn={headlightsOn}
           onToggleHeadlights={() => setHeadlightsOn((prev) => !prev)}
           vehicleType={gameState.vehicle}
-          paintColor={gameState.paintColor}
+          paintColor={customization.paintColor}
+          customization={customization}
           spawnOverride={spawnOverride}
           virtualInputs={virtualInputs}
           collidersRef={collidersRef}
@@ -389,8 +403,19 @@ export function App() {
         />
         {isPlaying && (gameState.cameraMode === 'orbit' || photoMode) && <OrbitControls />}
       </Canvas>
-
       {photoFlash && <div className="pointer-events-none fixed inset-0 z-50 bg-white/80 transition-opacity" />}
+
+      <Garage
+        isOpen={showGarage}
+        onClose={() => setShowGarage(false)}
+        vehicleType={gameState.vehicle}
+        customization={customization}
+        onChangeVehicle={(vehicle) => setGameState((p) => ({ ...p, vehicle }))}
+        onChangeCustomization={(next) => {
+          setCustomization(next);
+          setGameState((p) => ({ ...p, paintColor: next.paintColor }));
+        }}
+      />
 
       <SaveHubModal
         isOpen={showSaveHub}
@@ -409,6 +434,7 @@ export function App() {
         }}
         onApplyGaragePreset={(vehicle, paintColor) => {
           setGameState((p) => ({ ...p, vehicle, paintColor }));
+          setCustomization((prev) => ({ ...prev, paintColor }));
         }}
         onUpdateAudioMix={(mix) => {
           setAudioMix(mix);
@@ -475,7 +501,11 @@ export function App() {
             />
           )}
 
-          <div className="pointer-events-none fixed inset-0 flex flex-col justify-between p-6">
+          <div
+            className={`pointer-events-none fixed inset-0 flex flex-col justify-between mobile-safe-hud sm:p-6 ${
+              controlMode === 'touch' ? 'pb-44 sm:pb-48' : ''
+            }`}
+          >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex items-start gap-3">
                 <button
@@ -487,30 +517,36 @@ export function App() {
                 </button>
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <h1 className="text-2xl font-light tracking-widest uppercase drop-shadow">Calm Roads</h1>
+                    <h1 className="text-xl sm:text-2xl font-light tracking-widest uppercase drop-shadow">
+                      Calm Roads
+                    </h1>
                     <button
                       onClick={() => setShowSaveHub(true)}
                       className="pointer-events-auto px-2.5 py-0.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 text-xs font-medium tracking-wider transition"
-                      title="Manage Saved Worlds, Garage & Photos"
+                      title="Manage Saved Worlds & Photos"
                     >
                       {worldSlug}
                     </button>
                   </div>
-                  <p className="text-xs text-white/75 tracking-wider mt-0.5">
+                  <p className="hidden md:block text-xs text-white/75 tracking-wider mt-0.5">
                     WASD / Arrows • L Lights • Q/E Blinkers • P Photo Mode • R Reset
                   </p>
                 </div>
               </div>
-
               <div className="flex flex-col items-end gap-3">
-                <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-black/35 backdrop-blur-md p-2 rounded-2xl border border-white/15">
-                  <div className="flex items-center gap-1.5 px-1.5">
+                <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 bg-black/35 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl border border-white/15">
+                  <div className="hidden sm:flex items-center gap-1.5 px-1.5">
                     {PAINT_COLORS.map((c) => (
                       <button
                         key={c.hex}
-                        onClick={() => setGameState((p) => ({ ...p, paintColor: c.hex }))}
+                        onClick={() => {
+                          setGameState((p) => ({ ...p, paintColor: c.hex }));
+                          setCustomization((prev) => ({ ...prev, paintColor: c.hex }));
+                        }}
                         className={`w-4 h-4 rounded-full border transition-transform ${
-                          gameState.paintColor === c.hex ? 'scale-125 border-white' : 'border-white/40 hover:scale-110'
+                          customization.paintColor === c.hex
+                            ? 'scale-125 border-white'
+                            : 'border-white/40 hover:scale-110'
                         }`}
                         style={{ backgroundColor: c.hex }}
                         title={c.name}
@@ -518,7 +554,7 @@ export function App() {
                     ))}
                   </div>
 
-                  <div className="w-px h-5 bg-white/15 mx-1" />
+                  <div className="hidden sm:block w-px h-5 bg-white/15 mx-1" />
 
                   {times.map((t) => (
                     <button
@@ -536,7 +572,7 @@ export function App() {
                     </button>
                   ))}
 
-                  <div className="w-px h-5 bg-white/15 mx-1" />
+                  <div className="w-px h-5 bg-white/15 mx-0.5" />
 
                   {weathers.map((w) => (
                     <button
@@ -551,11 +587,20 @@ export function App() {
                     </button>
                   ))}
 
-                  <div className="w-px h-5 bg-white/15 mx-1" />
+                  <div className="w-px h-5 bg-white/15 mx-0.5" />
+
+                  <button
+                    onClick={() => setShowGarage(true)}
+                    className="p-2 rounded-xl hover:bg-white/10 text-amber-200 transition"
+                    title="Tuning Garage & Car Customizer"
+                  >
+                    <Wrench size={18} />
+                  </button>
+
                   <button
                     onClick={() => setShowSaveHub(true)}
                     className="p-2 rounded-xl hover:bg-white/10 text-amber-200 transition"
-                    title="Saved Worlds, Garage & Photo Gallery"
+                    title="Saved Worlds & Photo Gallery"
                   >
                     <FolderHeart size={18} />
                   </button>
@@ -602,7 +647,6 @@ export function App() {
                     <Settings size={18} />
                   </button>
                 </div>
-
                 {showSettings && (
                   <div className="pointer-events-auto bg-black/55 backdrop-blur-md p-3 rounded-2xl border border-white/15 shadow-xl flex flex-col gap-2 w-56">
                     <span className="text-[11px] uppercase tracking-widest text-white/60 px-1">
@@ -651,13 +695,13 @@ export function App() {
             </div>
 
             <div className="flex flex-wrap items-end justify-between gap-4">
-              <div className="bg-black/35 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/15 flex items-baseline gap-6">
+              <div className="bg-black/35 backdrop-blur-md px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl border border-white/15 flex items-baseline gap-4 sm:gap-6">
                 <div>
-                  <span className="text-3xl font-light tabular-nums">{gameState.speed}</span>
+                  <span className="text-2xl sm:text-3xl font-light tabular-nums">{gameState.speed}</span>
                   <span className="text-xs text-white/70 ml-1">KM/H</span>
                 </div>
                 <div>
-                  <span className="text-xl font-light tabular-nums">{gameState.distance.toFixed(1)}</span>
+                  <span className="text-lg sm:text-xl font-light tabular-nums">{gameState.distance.toFixed(1)}</span>
                   <span className="text-xs text-white/70 ml-1">KM</span>
                 </div>
                 <div className="hidden sm:block border-l border-white/15 pl-5">
@@ -667,10 +711,10 @@ export function App() {
                 </div>
               </div>
 
-              <div className="pointer-events-auto flex flex-wrap gap-2.5">
+              <div className="pointer-events-auto flex flex-wrap gap-2">
                 <button
                   onClick={cycleBiome}
-                  className="flex items-center gap-2 bg-black/35 hover:bg-black/50 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 text-sm transition"
+                  className="flex items-center gap-1.5 bg-black/35 hover:bg-black/50 backdrop-blur-md px-3 py-2 sm:px-4 sm:py-3 rounded-2xl border border-white/15 text-xs sm:text-sm transition"
                 >
                   <Trees size={16} />
                   <span className="capitalize">Biome: {gameState.biome}</span>
@@ -678,7 +722,7 @@ export function App() {
 
                 <button
                   onClick={cycleVehicle}
-                  className="flex items-center gap-2 bg-black/35 hover:bg-black/50 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 text-sm transition"
+                  className="flex items-center gap-1.5 bg-black/35 hover:bg-black/50 backdrop-blur-md px-3 py-2 sm:px-4 sm:py-3 rounded-2xl border border-white/15 text-xs sm:text-sm transition"
                 >
                   <Car size={16} />
                   <span className="capitalize">{gameState.vehicle}</span>
@@ -686,7 +730,7 @@ export function App() {
 
                 <button
                   onClick={cycleCamera}
-                  className="flex items-center gap-2 bg-black/35 hover:bg-black/50 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 text-sm transition"
+                  className="flex items-center gap-1.5 bg-black/35 hover:bg-black/50 backdrop-blur-md px-3 py-2 sm:px-4 sm:py-3 rounded-2xl border border-white/15 text-xs sm:text-sm transition"
                 >
                   <Video size={16} />
                   <span className="capitalize">{gameState.cameraMode}</span>
@@ -697,7 +741,7 @@ export function App() {
                     soundEngine.init();
                     setGameState((p) => ({ ...p, autoDrive: !p.autoDrive }));
                   }}
-                  className={`flex items-center gap-2 backdrop-blur-md px-5 py-3 rounded-2xl border text-sm transition ${
+                  className={`flex items-center gap-1.5 backdrop-blur-md px-4 py-2 sm:px-5 sm:py-3 rounded-2xl border text-xs sm:text-sm transition ${
                     gameState.autoDrive
                       ? 'bg-emerald-500/40 border-emerald-300/50 text-white'
                       : 'bg-black/35 hover:bg-black/50 border-white/15 text-white/85'
