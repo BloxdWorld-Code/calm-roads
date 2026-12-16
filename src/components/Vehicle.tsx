@@ -33,7 +33,6 @@ interface VehicleProps {
   collidersRef: React.MutableRefObject<Array<TrafficCollider>>;
   onUpdateTelemetry: (speedKmh: number, distanceKm: number, x: number, z: number, heading: number) => void;
 }
-
 export const Vehicle: React.FC<VehicleProps> = ({
   autoDrive,
   paused,
@@ -90,6 +89,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
     telemetryTimer: 0,
     keys: { w: false, a: false, s: false, d: false, space: false },
   });
+
   useEffect(() => {
     if (blinkerMode === 'none') {
       setBlinkOn(false);
@@ -105,7 +105,6 @@ export const Vehicle: React.FC<VehicleProps> = ({
     }, 420);
     return () => clearInterval(interval);
   }, [blinkerMode]);
-
   useEffect(() => {
     camera.position.set(
       state.current.pos.x + Math.sin(state.current.heading) * 6.8,
@@ -312,25 +311,21 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (wheel) wheel.rotation.x = s.wheelSpin;
     });
 
-    const camSmooth = 1 - Math.exp(-10 * dt);
+    const camSmooth = 1 - Math.exp(-8 * dt);
 
     if (cameraMode === 'chase') {
       const idealX = s.pos.x + Math.sin(s.heading) * 7.2;
       const idealZ = s.pos.z + Math.cos(s.heading) * 7.2;
-      const camRoadY = getRoadPoint(idealZ).y;
-      const idealY = Math.max(
-        s.pos.y + (vehicleType === 'van' ? 2.45 : 2.05),
-        camRoadY + 1.85
-      );
+      const idealY = s.pos.y + (vehicleType === 'van' ? 2.45 : 2.05);
 
       s.camPos.x = THREE.MathUtils.lerp(s.camPos.x, idealX, camSmooth);
       s.camPos.z = THREE.MathUtils.lerp(s.camPos.z, idealZ, camSmooth);
-      s.camPos.y = THREE.MathUtils.lerp(s.camPos.y, idealY, camSmooth * 0.75);
+      s.camPos.y = THREE.MathUtils.lerp(s.camPos.y, idealY, camSmooth);
 
       camera.position.copy(s.camPos);
       camera.lookAt(
         s.pos.x - Math.sin(s.heading) * 14,
-        s.pos.y + 0.75,
+        s.camPos.y - (vehicleType === 'van' ? 1.55 : 1.25),
         s.pos.z - Math.cos(s.heading) * 14
       );
     } else if (cameraMode === 'hood') {
@@ -348,7 +343,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
     }
 
     s.telemetryTimer += dt;
-    if (s.telemetryTimer >= 0.1) {
+    if (s.telemetryTimer >= 0.25) {
       s.telemetryTimer = 0;
       onUpdateTelemetry(
         Math.abs(Math.round(s.speed * 3.6)),
