@@ -2,27 +2,32 @@
 
 # Calm Roads
 
-**An endless procedural 3D zen driving experience built with React, Three.js, and Web Audio.**
+**An endless procedural 3D zen driving experience built with React, Three.js, IndexedDB, and Web Audio.**
 
-Drive freely along an infinite winding highway through rolling alpine meadows, red rock canyons, snowy tundras, and glowing cityscapes. No timers, no checkpoints—just open roads, dynamic weather, and synthesized ambient soundscapes.
+Drive freely along an infinite winding highway through rolling alpine meadows, red rock canyons, snowy tundras, and glowing cityscapes. Customize your car in the Tuning Garage, save named `@worldname` road trips offline, and capture snapshots in Photo Mode.
 
 🌐 **Play Live:** [calmroads.localplayer.dev](https://calmroads.localplayer.dev)
 
 ---
 
-## ✨ Features (v0.2.2)
+## ✨ Features (v0.2.3)
 
-- **Infinite Procedural World:** Deterministic Simplex Noise terrain and winding spline highways with seamless chunk streaming.
+- **Infinite Procedural World:** Deterministic Simplex Noise terrain and winding spline highways with seamless chunk streaming and 4-wheel bilinear terrain suspension.
 - **4 Distinct Biomes + Endless Journey Mode:**
   - **Alpine Forest:** Sunlit grass-blade meadows and pine forests.
   - **Red Canyon:** Wind-rippled sandstone dunes and desert cacti.
   - **Snowy Tundra:** Crisp snowdrifts and frost-covered peaks.
   - **Metro City:** Glowing night skyscraper windows, roadside streetlamps, and overhead traffic signal gantries.
-- **3 Drivable Vehicles & Custom Paint:** Switch on the fly between the **Grand Coupe**, **Camper Van**, and **Classic Pickup**, with 6 metallic paint finishes.
+- **Tuning Garage & Deep Car Customization:**
+  - Switch between the **Grand Coupe**, **Camper Van**, and **Classic Pickup**.
+  - Custom two-tone body & roof paint pickers with **Gloss**, **Matte**, and **Chrome** clear-coat finishes.
+  - Custom **5-spoke alloy rim finishes**, adjustable **tire profile scale**, and **coilover ride height** (slammed to lifted off-road).
+  - Stamped **rear vanity license plates** (`CALM 01`), **LED headlight beam tints**, and **chassis underglow**.
+- **IndexedDB Cloud & Shareable `@worldname` URLs:**
+  - Save and resume named worlds (`/play/?game=@your-world`) at the exact road coordinates where you parked.
+  - Save unlimited custom Garage builds, browse/download offline **Zen Photo Mode** snapshots, and customize per-world audio mixes.
 - **Dynamic Time & Weather:** Cycle between **Morning**, **Sunset**, and **Night** alongside **Clear**, **Foggy**, and **Rain** weather—complete with wet asphalt reflections and hood-view windshield rain streaks.
-- **Optional AI Road Traffic:** Toggle between **Off**, **Light**, and **Busy** traffic with elastic collision bounce-back physics.
-- **100% Synthesized Web Audio:** Procedural multi-gear engine hum, speed-reactive tire/wind noise, rain patter, turn-signal relay clicks, and collision thuds—zero external audio files.
-- **Flexible Controls & Zen Tools:** Play with **Keyboard (`WASD`/Arrows)** or **On-Screen Pedals & Rotary Steering Wheel**, toggle the live road-curve **Mini-Map**, or freeze time in **Zen Photo Mode (`P`)**.
+- **100% Synthesized Web Audio & Mobile Touch Support:** Native Web Audio engine/tire/rain synthesizer plus responsive on-screen pedals and rotary steering wheel.
 
 ---
 
@@ -36,7 +41,7 @@ Drive freely along an infinite winding highway through rolling alpine meadows, r
 | **`Space`** | Handbrake |
 | **`L`** | Toggle Headlights |
 | **`Q` / `E`** | Left / Right Turn Signal Blinkers |
-| **`P`** | Toggle Zen Photo Mode (Free Orbit Camera) |
+| **`P`** | Toggle Zen Photo Mode (Snap Offline PNGs + Free Orbit Camera) |
 | **`R`** | Reset Vehicle onto Road |
 
 ---
@@ -45,6 +50,7 @@ Drive freely along an infinite winding highway through rolling alpine meadows, r
 
 - **Framework:** React 19 + TypeScript + Vite
 - **3D Rendering:** Three.js + React Three Fiber (`@react-three/fiber`) + `@react-three/drei`
+- **Persistence:** Native Browser IndexedDB (`worlds`, `garage`, and `photos` stores)
 - **Procedural Generation:** `simplex-noise` + HTML5 Canvas PBR textures
 - **Audio:** Native Web Audio API synthesizer
 - **Styling & Icons:** Tailwind CSS v4 + Lucide React
@@ -54,13 +60,13 @@ Drive freely along an infinite winding highway through rolling alpine meadows, r
 ## 🚀 Running Locally
 
 ```bash
- Install dependencies
+# Install dependencies
 npm install
 
- Start the development server
+# Start the development server
 npm run dev
 
- Build for production
+# Build for production
 npm run build
 ```
 
@@ -68,5 +74,5 @@ npm run build
 
 ## 🗺️ Roadmap to v1.0
 
-- **v0.2.x:** Stability & bug-fix polish
+- **v0.2.x:** Stability, mobile polish & community feedback
 - **v1.0.0:** Installable Offline PWA support + Interactive Forest Ponds & Water Physics
