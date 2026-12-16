@@ -85,7 +85,8 @@ export const Vehicle: React.FC<VehicleProps> = ({
     wheelSpin: 0,
     distance: 0,
     bounceVel: new THREE.Vector3(0, 0, 0),
-    camPos: new THREE.Vector3(0, 4, 8),
+        camHeading: initialSpawn.heading,
+
     telemetryTimer: 0,
     keys: { w: false, a: false, s: false, d: false, space: false },
   });
@@ -311,24 +312,41 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (wheel) wheel.rotation.x = s.wheelSpin;
     });
 
-    const camSmooth = 1 - Math.exp(-8 * dt);
+       // Smooth only the camera's follow-heading so distance to the car is 100% locked (zero forward/back jiggle)
+    const headingSmooth = 1 - Math.exp(-7 * dt);
+    let headingDiff = s.heading - s.camHeading;
+    while (headingDiff > Math.PI) headingDiff -= Math.PI * 2;
+    while (headingDiff < -Math.PI) headingDiff += Math.PI * 2;
+    s.camHeading += headingDiff * headingSmooth;
 
     if (cameraMode === 'chase') {
-      const idealX = s.pos.x + Math.sin(s.heading) * 7.2;
-      const idealZ = s.pos.z + Math.cos(s.heading) * 7.2;
-      const idealY = s.pos.y + (vehicleType === 'van' ? 2.45 : 2.05);
+      const boomDist = 7.2;
+      const boomHeight = vehicleType === 'van' ? 2.45 : 2.05;
 
-      s.camPos.x = THREE.MathUtils.lerp(s.camPos.x, idealX, camSmooth);
-      s.camPos.z = THREE.MathUtils.lerp(s.camPos.z, idealZ, camSmooth);
-      s.camPos.y = THREE.MathUtils.lerp(s.camPos.y, idealY, camSmooth);
-
-      camera.position.copy(s.camPos);
+      camera.position.set(
+        s.pos.x + Math.sin(s.camHeading) * boomDist,
+        s.pos.y + boomHeight,
+        s.pos.z + Math.cos(s.camHeading) * boomDist
+      );
       camera.lookAt(
-        s.pos.x - Math.sin(s.heading) * 14,
-        s.camPos.y - (vehicleType === 'van' ? 1.55 : 1.25),
-        s.pos.z - Math.cos(s.heading) * 14
+        s.pos.x - Math.sin(s.camHeading) * 14,
+        s.pos.y + (vehicleType === 'van' ? 0.95 : 0.75),
+        s.pos.z - Math.cos(s.camHeading) * 14
       );
     } else if (cameraMode === 'hood') {
+      const hoodHeight = vehicleType === 'van' ? 1.48 : 1.18;
+      camera.position.set(
+        s.pos.x - Math.sin(s.heading) * 0.65,
+        s.pos.y + hoodHeight,
+        s.pos.z - Math.cos(s.heading) * 0.65
+      );
+      camera.lookAt(
+        s.pos.x - Math.sin(s.heading) * 24,
+        s.pos.y + hoodHeight - 0.15,
+        s.pos.z - Math.cos(s.heading) * 24
+      );
+    }
+ else if (cameraMode === 'hood') {
       const hoodHeight = vehicleType === 'van' ? 1.48 : 1.18;
       camera.position.set(
         s.pos.x - Math.sin(s.heading) * 0.65,
