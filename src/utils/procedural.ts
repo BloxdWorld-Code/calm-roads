@@ -109,62 +109,6 @@ export function getAsphaltTexture(): THREE.CanvasTexture {
 const biomeTextureCache: Record<string, THREE.CanvasTexture> = {};
 
 export function getTerrainTexture(biomeId: 'forest' | 'desert' | 'snow' | 'city'): THREE.CanvasTexture {
-  const buildingTexCache: Record<string, THREE.CanvasTexture> = {};
-
-export function getCityBuildingTexture(isLit: boolean): THREE.CanvasTexture {
-  const key = isLit ? 'lit' : 'day';
-  if (buildingTexCache[key]) return buildingTexCache[key];
-
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-
-  // Dark architectural steel/concrete facade
-  ctx.fillStyle = isLit ? '#0f172a' : '#1e293b';
-  ctx.fillRect(0, 0, 256, 512);
-
-  const cols = 6;
-  const rows = 18;
-  const padX = 10;
-  const padY = 8;
-  const cellW = 256 / cols;
-  const cellH = 512 / rows;
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const wx = c * cellW + padX * 0.5;
-      const wy = r * cellH + padY * 0.5;
-      const ww = cellW - padX;
-      const wh = cellH - padY;
-
-      if (isLit) {
-        // Deterministic pseudo-random lit windows (warm gold, soft white, or dark)
-        const hash = Math.sin(r * 12.9898 + c * 78.233) * 43758.5453;
-        const rand = hash - Math.floor(hash);
-        if (rand > 0.42) {
-          ctx.fillStyle = rand > 0.82 ? '#fef08a' : '#fde68a';
-        } else {
-          ctx.fillStyle = '#1e293b';
-        }
-      } else {
-        ctx.fillStyle = '#38bdf8';
-        ctx.globalAlpha = 0.25;
-      }
-
-      ctx.fillRect(wx, wy, ww, wh);
-      ctx.globalAlpha = 1.0;
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  buildingTexCache[key] = tex;
-  return tex;
-}
-
   if (biomeTextureCache[biomeId]) return biomeTextureCache[biomeId];
 
   const canvas = document.createElement('canvas');
@@ -255,5 +199,60 @@ export function getCityBuildingTexture(isLit: boolean): THREE.CanvasTexture {
   tex.repeat.set(42, 18);
   tex.anisotropy = 8;
   biomeTextureCache[biomeId] = tex;
+  return tex;
+}
+
+// Procedural City Skyscraper Window Texture
+const buildingTexCache: Record<string, THREE.CanvasTexture> = {};
+
+export function getCityBuildingTexture(isLit: boolean): THREE.CanvasTexture {
+  const key = isLit ? 'lit' : 'day';
+  if (buildingTexCache[key]) return buildingTexCache[key];
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = isLit ? '#0f172a' : '#1e293b';
+  ctx.fillRect(0, 0, 256, 512);
+
+  const cols = 6;
+  const rows = 18;
+  const padX = 10;
+  const padY = 8;
+  const cellW = 256 / cols;
+  const cellH = 512 / rows;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const wx = c * cellW + padX * 0.5;
+      const wy = r * cellH + padY * 0.5;
+      const ww = cellW - padX;
+      const wh = cellH - padY;
+
+      if (isLit) {
+        const hash = Math.sin(r * 12.9898 + c * 78.233) * 43758.5453;
+        const rand = hash - Math.floor(hash);
+        if (rand > 0.42) {
+          ctx.fillStyle = rand > 0.82 ? '#fef08a' : '#fde68a';
+        } else {
+          ctx.fillStyle = '#1e293b';
+        }
+      } else {
+        ctx.fillStyle = '#38bdf8';
+        ctx.globalAlpha = 0.25;
+      }
+
+      ctx.fillRect(wx, wy, ww, wh);
+      ctx.globalAlpha = 1.0;
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  buildingTexCache[key] = tex;
   return tex;
 }
