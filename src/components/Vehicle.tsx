@@ -21,6 +21,14 @@ export interface VirtualInputs {
   brake: boolean;
 }
 
+export interface SpawnOverride {
+  key: string;
+  x: number;
+  z: number;
+  heading: number;
+  distance: number;
+}
+
 interface VehicleProps {
   autoDrive: boolean;
   paused: boolean;
@@ -30,6 +38,7 @@ interface VehicleProps {
   onToggleHeadlights: () => void;
   vehicleType: VehicleType;
   paintColor: string;
+  spawnOverride?: SpawnOverride | null;
   virtualInputs: React.MutableRefObject<VirtualInputs>;
   collidersRef: React.MutableRefObject<Array<TrafficCollider>>;
   onUpdateTelemetry: (speedKmh: number, distanceKm: number, x: number, z: number, heading: number) => void;
@@ -42,6 +51,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
   onToggleHeadlights,
   vehicleType,
   paintColor,
+  spawnOverride,
   virtualInputs,
   collidersRef,
   onUpdateTelemetry,
@@ -95,6 +105,17 @@ export const Vehicle: React.FC<VehicleProps> = ({
   });
 
   useEffect(() => {
+    if (!spawnOverride) return;
+    const susp = solveVehicleSuspension(spawnOverride.x, spawnOverride.z, spawnOverride.heading);
+    state.current.pos.set(spawnOverride.x, susp.chassisY, spawnOverride.z);
+    state.current.heading = spawnOverride.heading;
+    state.current.camHeading = spawnOverride.heading;
+    state.current.distance = spawnOverride.distance * 1000;
+    state.current.speed = 0;
+    state.current.bounceVel.set(0, 0, 0);
+  }, [spawnOverride]);
+
+  useEffect(() => {
     if (blinkerMode === 'none') {
       setBlinkOn(false);
       return;
@@ -138,6 +159,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
     };
 
     const setKey = (e: KeyboardEvent, val: boolean) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       const k = e.key.toLowerCase();
       if (k === 'w' || e.key === 'ArrowUp') state.current.keys.w = val;
       if (k === 's' || e.key === 'ArrowDown') state.current.keys.s = val;
@@ -332,11 +354,11 @@ export const Vehicle: React.FC<VehicleProps> = ({
   const leftBlinkerLit = blinkerMode === 'left' && blinkOn;
   const rightBlinkerLit = blinkerMode === 'right' && blinkOn;
 
-  const wheelConfigs = [
-    { pos: [-0.98, 0.14, -1.38] as [number, number, number] },
-    { pos: [0.98, 0.14, -1.38] as [number, number, number] },
-    { pos: [-0.98, 0.14, 1.38] as [number, number, number] },
-    { pos: [0.98, 0.14, 1.38] as [number, number, number] },
+  const wheelConfigs: Array<{ pos: [number, number, number] }> = [
+    { pos: [-0.98, 0.14, -1.38] },
+    { pos: [0.98, 0.14, -1.38] },
+    { pos: [-0.98, 0.14, 1.38] },
+    { pos: [0.98, 0.14, 1.38] },
   ];
 
   return (
