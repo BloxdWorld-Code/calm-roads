@@ -11,7 +11,9 @@ import {
 import { CamperVanBody, PickupTruckBody } from './Van';
 import { SmoothCoupeBody } from './CarModels';
 import { Wheel } from './Wheel';
+import { LicensePlate } from './LicensePlate';
 import { solveVehicleSuspension } from '../utils/suspension';
+import { CarCustomization, DEFAULT_CAR_CUSTOMIZATION } from '../utils/db';
 import { TrafficCollider } from './Traffic';
 import { soundEngine } from '../utils/sound';
 
@@ -38,6 +40,7 @@ interface VehicleProps {
   onToggleHeadlights: () => void;
   vehicleType: VehicleType;
   paintColor: string;
+  customization?: CarCustomization;
   spawnOverride?: SpawnOverride | null;
   virtualInputs: React.MutableRefObject<VirtualInputs>;
   collidersRef: React.MutableRefObject<Array<TrafficCollider>>;
@@ -51,6 +54,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
   onToggleHeadlights,
   vehicleType,
   paintColor,
+  customization = DEFAULT_CAR_CUSTOMIZATION,
   spawnOverride,
   virtualInputs,
   collidersRef,
@@ -269,11 +273,14 @@ export const Vehicle: React.FC<VehicleProps> = ({
     }
 
     s.distance += Math.abs(s.speed) * dt;
-    s.wheelSpin -= (s.speed * dt) / 0.36;
+    const effectiveRadius = 0.36 * customization.tireScale;
+    s.wheelSpin -= (s.speed * dt) / effectiveRadius;
 
     const susp = solveVehicleSuspension(s.pos.x, s.pos.z, s.heading);
     const suspSmooth = 1 - Math.exp(-16 * dt);
-    s.pos.y = THREE.MathUtils.lerp(s.pos.y, susp.chassisY, suspSmooth);
+    const tireLift = (customization.tireScale - 1) * 0.36;
+    const targetChassisY = susp.chassisY + customization.rideHeight + tireLift;
+    s.pos.y = THREE.MathUtils.lerp(s.pos.y, targetChassisY, suspSmooth);
 
     if (carRef.current) {
       carRef.current.position.copy(s.pos);
@@ -296,7 +303,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
         if (idx < 2) pivot.rotation.y = s.steerAngle;
         pivot.position.y = THREE.MathUtils.lerp(
           pivot.position.y,
-          0.14 + susp.wheelDropOffsets[idx],
+          0.14 - customization.rideHeight + susp.wheelDropOffsets[idx],
           suspSmooth
         );
       }
@@ -353,6 +360,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
   });
   const leftBlinkerLit = blinkerMode === 'left' && blinkOn;
   const rightBlinkerLit = blinkerMode === 'right' && blinkOn;
+  const activePaint = customization.paintColor || paintColor;
 
   const wheelConfigs: Array<{ pos: [number, number, number] }> = [
     { pos: [-0.98, 0.14, -1.38] },
@@ -365,13 +373,34 @@ export const Vehicle: React.FC<VehicleProps> = ({
     <group ref={carRef}>
       <group ref={bodyRef}>
         {vehicleType === 'van' && (
-          <CamperVanBody paintColor={paintColor} headlightsOn={headlightsOn} braking={braking} />
+          <CamperVanBody paintColor={activePaint} headlightsOn={headlightsOn} braking={braking} />
         )}
         {vehicleType === 'pickup' && (
-          <PickupTruckBody paintColor={paintColor} headlightsOn={headlightsOn} braking={braking} />
+          <PickupTruckBody paintColor={activePaint} headlightsOn={headlightsOn} braking={braking} />
         )}
         {vehicleType === 'coupe' && (
-          <SmoothCoupeBody paintColor={paintColor} headlightsOn={headlightsOn} braking={braking} />
+          <SmoothCoupeBody
+            paintColor={activePaint}
+            accentColor={customization.accentColor}
+            finish={customization.finish}
+            headlightsOn={headlightsOn}
+            headlightColor={customization.headlightColor}
+            braking={braking}
+          />
+        )}
+
+        <LicensePlate
+          text={customization.plateText}
+          position={vehicleType === 'van' ? [0, 0.45, 2.38] : [0, 0.42, 2.22]}
+        />
+
+        {customization.underglowColor !== 'none' && (
+          <pointLight
+            position={[0, 0.08, 0]}
+            color={customization.underglowColor}
+            intensity={8}
+            distance={5}
+          />
         )}
 
         <mesh position={[-0.94, 0.42, -2.22]}>
@@ -402,7 +431,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
               penumbra={0.5}
               intensity={140}
               distance={95}
-              color="#fef9c3"
+              color={customization.headlightColor}
             />
             <spotLight
               position={[0.65, 0.5, -2.3]}
@@ -411,7 +440,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
               penumbra={0.5}
               intensity={140}
               distance={95}
-              color="#fef9c3"
+              color={customization.headlightColor}
             />
           </>
         )}
@@ -422,6 +451,8 @@ export const Vehicle: React.FC<VehicleProps> = ({
           key={idx}
           position={w.pos}
           isLeft={idx % 2 === 0}
+          rimColor={customization.rimColor}
+          tireScale={customization.tireScale}
           steerRef={(el) => {
             steerPivotRefs.current[idx] = el;
           }}
