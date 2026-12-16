@@ -7,10 +7,11 @@ import {
   VehicleType,
   getRoadPoint,
   getRoadTangent,
-  getTerrainHeight,
 } from '../utils/procedural';
 import { CamperVanBody, PickupTruckBody } from './Van';
 import { SmoothCoupeBody } from './CarModels';
+import { Wheel } from './Wheel';
+import { solveVehicleSuspension } from '../utils/suspension';
 import { TrafficCollider } from './Traffic';
 import { soundEngine } from '../utils/sound';
 
@@ -75,7 +76,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
     const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
     const lanePos = road.clone().addScaledVector(right, 2.2);
     return {
-      pos: new THREE.Vector3(lanePos.x, lanePos.y + 0.50, 0),
+      pos: new THREE.Vector3(lanePos.x, lanePos.y + 0.26, 0),
       heading: Math.atan2(-tangent.x, -tangent.z),
     };
   }, []);
@@ -128,7 +129,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
       const lanePos = roadCenter.clone().addScaledVector(right, 2.2);
 
-      state.current.pos.set(lanePos.x, lanePos.y + 0.50, z);
+      state.current.pos.set(lanePos.x, lanePos.y + 0.26, z);
       state.current.heading = Math.atan2(-tangent.x, -tangent.z);
       state.current.camHeading = state.current.heading;
       state.current.speed = 0;
@@ -248,64 +249,16 @@ export const Vehicle: React.FC<VehicleProps> = ({
     s.distance += Math.abs(s.speed) * dt;
     s.wheelSpin -= (s.speed * dt) / 0.36;
 
-    const fwdX = -Math.sin(s.heading);
-    const fwdZ = -Math.cos(s.heading);
-    const rightX = Math.cos(s.heading);
-    const rightZ = -Math.sin(s.heading);
-
-    const roadCenterNow = getRoadPoint(s.pos.z);
-    const distFromCenter = Math.abs(s.pos.x - roadCenterNow.x);
-    const offRoadBlend = THREE.MathUtils.smoothstep(distFromCenter, 6.4, 8.4);
-
-    // Road alignment
-    const aheadRoad = getRoadPoint(s.pos.z + fwdZ * 2.5);
-    const behindRoad = getRoadPoint(s.pos.z - fwdZ * 2.5);
-    const roadY = roadCenterNow.y + 0.50;
-    const roadPitch = Math.atan2(aheadRoad.y - behindRoad.y, 5.0);
-
-    // Off-road 4-wheel alignment
-    let offY = roadY;
-    let offPitch = roadPitch;
-    let offRoll = 0;
-
-    if (offRoadBlend > 0.001) {
-      const sampleWheel = (rightOff: number, fwdOff: number) =>
-        getTerrainHeight(
-          s.pos.x + rightX * rightOff + fwdX * fwdOff,
-          s.pos.z + rightZ * rightOff + fwdZ * fwdOff
-        );
-
-      const yFL = sampleWheel(-0.95, 1.45);
-      const yFR = sampleWheel(0.95, 1.45);
-      const yRL = sampleWheel(-0.95, -1.45);
-      const yRR = sampleWheel(0.95, -1.45);
-      const yCenter = getTerrainHeight(s.pos.x, s.pos.z);
-
-      const supportY = Math.max((yFL + yFR + yRL + yRR) * 0.25, yCenter);
-      offY = supportY + 0.52;
-
-      const frontAvg = (yFL + yFR) * 0.5;
-      const rearAvg = (yRL + yRR) * 0.5;
-      const leftAvg = (yFL + yRL) * 0.5;
-      const rightAvg = (yFR + yRR) * 0.5;
-
-      offPitch = THREE.MathUtils.clamp(Math.atan2(frontAvg - rearAvg, 2.9), -0.55, 0.55);
-      offRoll = THREE.MathUtils.clamp(Math.atan2(rightAvg - leftAvg, 1.9), -0.55, 0.55);
-    }
-
-    const targetY = THREE.MathUtils.lerp(roadY, offY, offRoadBlend);
-    const targetPitch = THREE.MathUtils.lerp(roadPitch, offPitch, offRoadBlend);
-    const targetRoll = THREE.MathUtils.lerp(0, offRoll, offRoadBlend);
-
-    const suspSmooth = 1 - Math.exp(-14 * dt);
-    s.pos.y = THREE.MathUtils.lerp(s.pos.y, targetY, suspSmooth);
+    const susp = solveVehicleSuspension(s.pos.x, s.pos.z, s.heading);
+    const suspSmooth = 1 - Math.exp(-16 * dt);
+    s.pos.y = THREE.MathUtils.lerp(s.pos.y, susp.chassisY, suspSmooth);
 
     if (carRef.current) {
       carRef.current.position.copy(s.pos);
       carRef.current.rotation.order = 'YXZ';
       carRef.current.rotation.y = s.heading;
-      carRef.current.rotation.x = THREE.MathUtils.lerp(carRef.current.rotation.x, targetPitch, suspSmooth);
-      carRef.current.rotation.z = THREE.MathUtils.lerp(carRef.current.rotation.z, targetRoll, suspSmooth);
+      carRef.current.rotation.x = THREE.MathUtils.lerp(carRef.current.rotation.x, susp.pitch, suspSmooth);
+      carRef.current.rotation.z = THREE.MathUtils.lerp(carRef.current.rotation.z, susp.roll, suspSmooth);
     }
 
     if (bodyRef.current) {
@@ -316,8 +269,15 @@ export const Vehicle: React.FC<VehicleProps> = ({
       );
     }
 
-    steerPivotRefs.current.forEach((pivot) => {
-      if (pivot) pivot.rotation.y = s.steerAngle;
+    steerPivotRefs.current.forEach((pivot, idx) => {
+      if (pivot) {
+        if (idx < 2) pivot.rotation.y = s.steerAngle;
+        pivot.position.y = THREE.MathUtils.lerp(
+          pivot.position.y,
+          0.14 + susp.wheelDropOffsets[idx],
+          suspSmooth
+        );
+      }
     });
     wheelRefs.current.forEach((wheel) => {
       if (wheel) wheel.rotation.x = s.wheelSpin;
@@ -373,10 +333,10 @@ export const Vehicle: React.FC<VehicleProps> = ({
   const rightBlinkerLit = blinkerMode === 'right' && blinkOn;
 
   const wheelConfigs = [
-    { pos: [-0.98, 0.14, -1.38] as [number, number, number], front: true },
-    { pos: [0.98, 0.14, -1.38] as [number, number, number], front: true },
-    { pos: [-0.98, 0.14, 1.38] as [number, number, number], front: false },
-    { pos: [0.98, 0.14, 1.38] as [number, number, number], front: false },
+    { pos: [-0.98, 0.14, -1.38] as [number, number, number] },
+    { pos: [0.98, 0.14, -1.38] as [number, number, number] },
+    { pos: [-0.98, 0.14, 1.38] as [number, number, number] },
+    { pos: [0.98, 0.14, 1.38] as [number, number, number] },
   ];
 
   return (
@@ -436,28 +396,17 @@ export const Vehicle: React.FC<VehicleProps> = ({
       </group>
 
       {wheelConfigs.map((w, idx) => (
-        <group
+        <Wheel
           key={idx}
           position={w.pos}
-          ref={(el) => {
-            if (w.front) steerPivotRefs.current[idx] = el;
+          isLeft={idx % 2 === 0}
+          steerRef={(el) => {
+            steerPivotRefs.current[idx] = el;
           }}
-        >
-          <group
-            ref={(el) => {
-              wheelRefs.current[idx] = el;
-            }}
-          >
-            <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-              <cylinderGeometry args={[0.36, 0.36, 0.28, 20]} />
-              <meshStandardMaterial color="#111827" roughness={0.85} />
-            </mesh>
-            <mesh rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.23, 0.23, 0.29, 14]} />
-              <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.2} />
-            </mesh>
-          </group>
-        </group>
+          wheelRef={(el) => {
+            wheelRefs.current[idx] = el;
+          }}
+        />
       ))}
     </group>
   );
