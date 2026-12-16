@@ -54,6 +54,9 @@ export const Vehicle: React.FC<VehicleProps> = ({
   const [blinkOn, setBlinkOn] = useState(false);
   const { camera } = useThree();
 
+  const toggleHeadlightsRef = useRef(onToggleHeadlights);
+  toggleHeadlightsRef.current = onToggleHeadlights;
+
   const leftLightTarget = useMemo(() => {
     const obj = new THREE.Object3D();
     obj.position.set(-0.65, -0.4, -30);
@@ -141,7 +144,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (k === 'd' || e.key === 'ArrowRight') state.current.keys.d = val;
       if (e.code === 'Space') state.current.keys.space = val;
       if (k === 'r' && val) resetToRoad();
-      if (k === 'l' && val) onToggleHeadlights();
+      if (k === 'l' && val) toggleHeadlightsRef.current();
       if (k === 'q' && val) {
         soundEngine.init();
         setBlinkerMode((prev) => (prev === 'left' ? 'none' : 'left'));
@@ -160,7 +163,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [camera, onToggleHeadlights]);
+  }, [camera]);
 
   useFrame((_, rawDelta) => {
     if (paused) return;
@@ -169,6 +172,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
     const s = state.current;
     const vIn = virtualInputs.current;
     const maxSpeed = vehicleType === 'coupe' ? 36 : vehicleType === 'pickup' ? 32 : 29;
+    const steerSmooth = 1 - Math.exp(-8 * dt);
 
     if (autoDrive) {
       const lookAheadZ = s.pos.z - 16;
@@ -182,8 +186,8 @@ export const Vehicle: React.FC<VehicleProps> = ({
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
 
-      s.steerAngle = THREE.MathUtils.lerp(s.steerAngle, THREE.MathUtils.clamp(diff * 2.5, -0.5, 0.5), dt * 6);
-      s.speed = THREE.MathUtils.lerp(s.speed, 24, dt * 1.5);
+      s.steerAngle = THREE.MathUtils.lerp(s.steerAngle, THREE.MathUtils.clamp(diff * 2.5, -0.5, 0.5), steerSmooth);
+      s.speed = THREE.MathUtils.lerp(s.speed, 24, 1 - Math.exp(-1.5 * dt));
       if (braking) setBraking(false);
     } else {
       const throttleActive = s.keys.w || vIn.throttle;
@@ -199,7 +203,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
 
       const keySteer = (s.keys.a ? 1 : 0) - (s.keys.d ? 1 : 0);
       const combinedSteer = Math.abs(vIn.steer) > 0.02 ? vIn.steer : keySteer;
-      s.steerAngle = THREE.MathUtils.lerp(s.steerAngle, combinedSteer * 0.45, dt * 7);
+      s.steerAngle = THREE.MathUtils.lerp(s.steerAngle, combinedSteer * 0.45, steerSmooth);
     }
     const turnFactor = Math.min(Math.abs(s.speed) / 8, 1) * Math.sign(s.speed);
     s.heading += s.steerAngle * 1.65 * turnFactor * dt;
@@ -250,19 +254,21 @@ export const Vehicle: React.FC<VehicleProps> = ({
     const rightZ = -Math.sin(s.heading);
 
     const roadCenterNow = getRoadPoint(s.pos.z);
-    const onAsphalt = Math.abs(s.pos.x - roadCenterNow.x) < 7.2;
+    const distFromCenter = Math.abs(s.pos.x - roadCenterNow.x);
+    const offRoadBlend = THREE.MathUtils.smoothstep(distFromCenter, 6.4, 8.4);
 
-    let targetY = roadCenterNow.y + 0.50;
-    let targetPitch = 0;
-    let targetRoll = 0;
+    // Road alignment
+    const aheadRoad = getRoadPoint(s.pos.z + fwdZ * 2.5);
+    const behindRoad = getRoadPoint(s.pos.z - fwdZ * 2.5);
+    const roadY = roadCenterNow.y + 0.50;
+    const roadPitch = Math.atan2(aheadRoad.y - behindRoad.y, 5.0);
 
-    if (onAsphalt) {
-      const aheadRoad = getRoadPoint(s.pos.z + fwdZ * 2.5);
-      const behindRoad = getRoadPoint(s.pos.z - fwdZ * 2.5);
-      targetY = roadCenterNow.y + 0.50;
-      targetPitch = Math.atan2(aheadRoad.y - behindRoad.y, 5.0);
-      targetRoll = 0;
-    } else {
+    // Off-road 4-wheel alignment
+    let offY = roadY;
+    let offPitch = roadPitch;
+    let offRoll = 0;
+
+    if (offRoadBlend > 0.001) {
       const sampleWheel = (rightOff: number, fwdOff: number) =>
         getTerrainHeight(
           s.pos.x + rightX * rightOff + fwdX * fwdOff,
@@ -276,32 +282,37 @@ export const Vehicle: React.FC<VehicleProps> = ({
       const yCenter = getTerrainHeight(s.pos.x, s.pos.z);
 
       const supportY = Math.max((yFL + yFR + yRL + yRR) * 0.25, yCenter);
-      targetY = supportY + 0.52;
+      offY = supportY + 0.52;
 
       const frontAvg = (yFL + yFR) * 0.5;
       const rearAvg = (yRL + yRR) * 0.5;
       const leftAvg = (yFL + yRL) * 0.5;
       const rightAvg = (yFR + yRR) * 0.5;
 
-      targetPitch = THREE.MathUtils.clamp(Math.atan2(frontAvg - rearAvg, 2.9), -0.55, 0.55);
-      targetRoll = THREE.MathUtils.clamp(Math.atan2(rightAvg - leftAvg, 1.9), -0.55, 0.55);
+      offPitch = THREE.MathUtils.clamp(Math.atan2(frontAvg - rearAvg, 2.9), -0.55, 0.55);
+      offRoll = THREE.MathUtils.clamp(Math.atan2(rightAvg - leftAvg, 1.9), -0.55, 0.55);
     }
 
-    s.pos.y = THREE.MathUtils.lerp(s.pos.y, targetY, dt * 16);
+    const targetY = THREE.MathUtils.lerp(roadY, offY, offRoadBlend);
+    const targetPitch = THREE.MathUtils.lerp(roadPitch, offPitch, offRoadBlend);
+    const targetRoll = THREE.MathUtils.lerp(0, offRoll, offRoadBlend);
+
+    const suspSmooth = 1 - Math.exp(-14 * dt);
+    s.pos.y = THREE.MathUtils.lerp(s.pos.y, targetY, suspSmooth);
 
     if (carRef.current) {
       carRef.current.position.copy(s.pos);
       carRef.current.rotation.order = 'YXZ';
       carRef.current.rotation.y = s.heading;
-      carRef.current.rotation.x = THREE.MathUtils.lerp(carRef.current.rotation.x, targetPitch, dt * 10);
-      carRef.current.rotation.z = THREE.MathUtils.lerp(carRef.current.rotation.z, targetRoll, dt * 10);
+      carRef.current.rotation.x = THREE.MathUtils.lerp(carRef.current.rotation.x, targetPitch, suspSmooth);
+      carRef.current.rotation.z = THREE.MathUtils.lerp(carRef.current.rotation.z, targetRoll, suspSmooth);
     }
 
     if (bodyRef.current) {
       bodyRef.current.rotation.z = THREE.MathUtils.lerp(
         bodyRef.current.rotation.z,
         -s.steerAngle * (s.speed / maxSpeed) * 0.14,
-        dt * 8
+        1 - Math.exp(-8 * dt)
       );
     }
 
