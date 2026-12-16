@@ -21,15 +21,28 @@ import {
   Keyboard,
   Disc,
   Lightbulb,
+  FolderHeart,
+  Aperture,
 } from 'lucide-react';
 import * as THREE from 'three';
 import { WorldGenerator } from './components/WorldGenerator';
-import { Vehicle, VirtualInputs } from './components/Vehicle';
+import { Vehicle, VirtualInputs, SpawnOverride } from './components/Vehicle';
 import { MiniMap, TouchControls } from './components/ControlsOverlay';
 import { Traffic, TrafficDensity, TrafficCollider } from './components/Traffic';
+import { SaveHubModal } from './components/SaveHubModal';
 import { Landing } from './Landing';
 import { CameraMode, GameState, TimeOfDay, VehicleType, WeatherType } from './utils/procedural';
 import { BiomeType, getActiveBiome } from './utils/biomes';
+import {
+  AudioMix,
+  WorldSave,
+  getUrlWorldSlug,
+  getWorld,
+  normalizeSlug,
+  savePhoto,
+  saveWorld,
+  setUrlWorldSlug,
+} from './utils/db';
 import { soundEngine } from './utils/sound';
 
 const PAINT_COLORS = [
@@ -40,7 +53,6 @@ const PAINT_COLORS = [
   { name: 'Sunburst Gold', hex: '#eab308' },
   { name: 'Obsidian', hex: '#1e293b' },
 ];
-
 const RainSystem: React.FC<{ carZ: number }> = ({ carZ }) => {
   const ref = useRef<THREE.Points>(null);
   const count = 2800;
@@ -75,6 +87,7 @@ const RainSystem: React.FC<{ carZ: number }> = ({ carZ }) => {
     </points>
   );
 };
+
 const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: number }> = ({
   timeOfDay,
   weather,
@@ -136,12 +149,17 @@ const Atmosphere: React.FC<{ timeOfDay: TimeOfDay; weather: WeatherType; carZ: n
     </>
   );
 };
-
 export function App() {
-  const basePath = '';
   const [isPlaying, setIsPlaying] = useState(() =>
-    window.location.pathname.endsWith('/play') || window.location.hash === '#/play'
+    window.location.pathname.includes('/play') || window.location.hash === '#/play'
   );
+  const [worldSlug, setWorldSlug] = useState<string>(() => getUrlWorldSlug() || '@zen-drive');
+  const [worldName, setWorldName] = useState<string>('Zen Drive');
+  const [audioMix, setAudioMix] = useState<AudioMix>({ master: 0.6, engine: 1.0, rain: 1.0 });
+  const [spawnOverride, setSpawnOverride] = useState<SpawnOverride | null>(null);
+  const [showSaveHub, setShowSaveHub] = useState(false);
+  const [photoFlash, setPhotoFlash] = useState(false);
+
   const [carPose, setCarPose] = useState({ x: 0, z: 0, heading: 0 });
   const [muted, setMuted] = useState(false);
   const [photoMode, setPhotoMode] = useState(false);
@@ -170,11 +188,74 @@ export function App() {
     paintColor: '#f8fafc',
     biome: 'auto',
   });
+
+  const applyWorldSave = useCallback((w: WorldSave) => {
+    setWorldSlug(w.slug);
+    setWorldName(w.name);
+    setTraffic(w.traffic);
+    setAudioMix(w.audio);
+    soundEngine.setMix(w.audio.master, w.audio.engine, w.audio.rain);
+    setHeadlightsOn(w.timeOfDay === 'night' || w.timeOfDay === 'sunset');
+    setGameState((prev) => ({
+      ...prev,
+      biome: w.biome,
+      timeOfDay: w.timeOfDay,
+      weather: w.weather,
+      vehicle: w.vehicle,
+      paintColor: w.paintColor,
+      distance: w.distance,
+    }));
+    setCarPose({ x: w.posX, z: w.posZ, heading: w.heading });
+    setSpawnOverride({
+      key: `${w.slug}-${Date.now()}`,
+      x: w.posX,
+      z: w.posZ,
+      heading: w.heading,
+      distance: w.distance,
+    });
+  }, []);
+
+  useEffect(() => {
+    const initialSlug = getUrlWorldSlug() || '@zen-drive';
+    setUrlWorldSlug(initialSlug, isPlaying);
+    getWorld(initialSlug).then((saved) => {
+      if (saved) applyWorldSave(saved);
+    });
+  }, []);
+
+  const buildCurrentWorldSave = useCallback(
+    (overrideSlug?: string, overrideName?: string): WorldSave => ({
+      slug: normalizeSlug(overrideSlug || worldSlug),
+      name: overrideName || worldName,
+      updatedAt: Date.now(),
+      biome: gameState.biome,
+      timeOfDay: gameState.timeOfDay,
+      weather: gameState.weather,
+      traffic,
+      vehicle: gameState.vehicle,
+      paintColor: gameState.paintColor,
+      posX: carPose.x,
+      posZ: carPose.z,
+      heading: carPose.heading,
+      distance: gameState.distance,
+      audio: audioMix,
+    }),
+    [worldSlug, worldName, gameState, traffic, carPose, audioMix]
+  );
+
+  useEffect(() => {
+    if (!isPlaying) return;
+    const timer = setInterval(() => {
+      saveWorld(buildCurrentWorldSave()).catch(() => {});
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [isPlaying, buildCurrentWorldSave]);
   useEffect(() => {
     const onPopState = () => {
-      setIsPlaying(window.location.pathname.endsWith('/play') || window.location.hash === '#/play');
+      setIsPlaying(window.location.pathname.includes('/play') || window.location.hash === '#/play');
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       if (e.key.toLowerCase() === 'p') {
         setPhotoMode((prev) => !prev);
       }
@@ -197,14 +278,31 @@ export function App() {
 
   const enterPlayMode = () => {
     soundEngine.init();
-    window.history.pushState({}, '', `${basePath}/play`);
+    soundEngine.setMix(audioMix.master, audioMix.engine, audioMix.rain);
+    setUrlWorldSlug(worldSlug, true);
     setIsPlaying(true);
   };
 
   const exitToLanding = () => {
-    window.history.pushState({}, '', `${basePath}/`);
+    saveWorld(buildCurrentWorldSave()).catch(() => {});
+    setUrlWorldSlug(worldSlug, false);
     setPhotoMode(false);
     setIsPlaying(false);
+  };
+
+  const handleCapturePhoto = async () => {
+    const canvas = document.querySelector('canvas');
+    if (!canvas) return;
+    const dataUrl = canvas.toDataURL('image/png');
+    setPhotoFlash(true);
+    setTimeout(() => setPhotoFlash(false), 220);
+    await savePhoto({
+      id: `photo-${Date.now()}`,
+      worldSlug,
+      biome: getActiveBiome(gameState.biome, carPose.z).label,
+      createdAt: Date.now(),
+      dataUrl,
+    });
   };
 
   const handleTelemetry = useCallback((speed: number, distance: number, x: number, z: number, heading: number) => {
@@ -253,10 +351,14 @@ export function App() {
   const times: Array<TimeOfDay> = ['morning', 'sunset', 'night'];
   const weathers: Array<WeatherType> = ['clear', 'foggy', 'rain'];
   const trafficLevels: Array<TrafficDensity> = ['off', 'light', 'busy'];
-
   return (
     <div className="relative w-full h-full select-none font-sans text-white">
-      <Canvas shadows dpr={[1, 2]} camera={{ fov: 60, near: 0.2, far: 1800, position: [0, 3, 8] }}>
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        gl={{ preserveDrawingBuffer: true }}
+        camera={{ fov: 60, near: 0.2, far: 1800, position: [0, 3, 8] }}
+      >
         <Atmosphere timeOfDay={gameState.timeOfDay} weather={gameState.weather} carZ={carPose.z} />
         <WorldGenerator
           carZ={carPose.z}
@@ -280,12 +382,41 @@ export function App() {
           onToggleHeadlights={() => setHeadlightsOn((prev) => !prev)}
           vehicleType={gameState.vehicle}
           paintColor={gameState.paintColor}
+          spawnOverride={spawnOverride}
           virtualInputs={virtualInputs}
           collidersRef={collidersRef}
           onUpdateTelemetry={handleTelemetry}
         />
         {isPlaying && (gameState.cameraMode === 'orbit' || photoMode) && <OrbitControls />}
       </Canvas>
+
+      {photoFlash && <div className="pointer-events-none fixed inset-0 z-50 bg-white/80 transition-opacity" />}
+
+      <SaveHubModal
+        isOpen={showSaveHub}
+        onClose={() => setShowSaveHub(false)}
+        activeWorld={buildCurrentWorldSave()}
+        onLoadWorld={(w) => {
+          applyWorldSave(w);
+          setUrlWorldSlug(w.slug, isPlaying);
+        }}
+        onCreateOrSaveWorld={async (slug, name) => {
+          const fresh = buildCurrentWorldSave(slug, name);
+          await saveWorld(fresh);
+          setWorldSlug(slug);
+          setWorldName(name);
+          setUrlWorldSlug(slug, isPlaying);
+        }}
+        onApplyGaragePreset={(vehicle, paintColor) => {
+          setGameState((p) => ({ ...p, vehicle, paintColor }));
+        }}
+        onUpdateAudioMix={(mix) => {
+          setAudioMix(mix);
+          soundEngine.init();
+          soundEngine.setMix(mix.master, mix.engine, mix.rain);
+        }}
+      />
+
       {!isPlaying && (
         <Landing
           selectedVehicle={gameState.vehicle}
@@ -299,15 +430,23 @@ export function App() {
       )}
 
       {isPlaying && photoMode && (
-        <button
-          onClick={() => setPhotoMode(false)}
-          className="fixed bottom-6 right-6 z-30 flex items-center gap-2 bg-black/45 hover:bg-black/65 backdrop-blur-md px-4 py-2.5 rounded-full border border-white/20 text-xs tracking-wider uppercase transition"
-        >
-          <Camera size={14} />
-          <span>Exit Photo Mode (P)</span>
-        </button>
+        <div className="fixed bottom-6 right-6 z-30 flex items-center gap-2.5">
+          <button
+            onClick={handleCapturePhoto}
+            className="flex items-center gap-2 bg-white text-slate-950 hover:bg-amber-100 px-5 py-2.5 rounded-full text-xs font-medium tracking-wider uppercase shadow-lg transition"
+          >
+            <Aperture size={15} />
+            <span>Snap Photo</span>
+          </button>
+          <button
+            onClick={() => setPhotoMode(false)}
+            className="flex items-center gap-2 bg-black/55 hover:bg-black/75 backdrop-blur-md px-4 py-2.5 rounded-full border border-white/20 text-xs tracking-wider uppercase transition"
+          >
+            <Camera size={14} />
+            <span>Exit (P)</span>
+          </button>
+        </div>
       )}
-
       {isPlaying && !photoMode && (
         <>
           {gameState.cameraMode === 'hood' && gameState.weather === 'rain' && (
@@ -347,7 +486,16 @@ export function App() {
                   <Home size={18} />
                 </button>
                 <div>
-                  <h1 className="text-2xl font-light tracking-widest uppercase drop-shadow">Calm Roads</h1>
+                  <div className="flex items-center gap-2.5">
+                    <h1 className="text-2xl font-light tracking-widest uppercase drop-shadow">Calm Roads</h1>
+                    <button
+                      onClick={() => setShowSaveHub(true)}
+                      className="pointer-events-auto px-2.5 py-0.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 text-xs font-medium tracking-wider transition"
+                      title="Manage Saved Worlds, Garage & Photos"
+                    >
+                      {worldSlug}
+                    </button>
+                  </div>
                   <p className="text-xs text-white/75 tracking-wider mt-0.5">
                     WASD / Arrows • L Lights • Q/E Blinkers • P Photo Mode • R Reset
                   </p>
@@ -387,6 +535,7 @@ export function App() {
                       {t === 'night' && <Moon size={18} />}
                     </button>
                   ))}
+
                   <div className="w-px h-5 bg-white/15 mx-1" />
 
                   {weathers.map((w) => (
@@ -403,6 +552,13 @@ export function App() {
                   ))}
 
                   <div className="w-px h-5 bg-white/15 mx-1" />
+                  <button
+                    onClick={() => setShowSaveHub(true)}
+                    className="p-2 rounded-xl hover:bg-white/10 text-amber-200 transition"
+                    title="Saved Worlds, Garage & Photo Gallery"
+                  >
+                    <FolderHeart size={18} />
+                  </button>
 
                   <button
                     onClick={() => setHeadlightsOn((prev) => !prev)}
