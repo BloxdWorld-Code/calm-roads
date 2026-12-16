@@ -17,6 +17,10 @@ class CalmSoundEngine {
   private rainGain: GainNode | null = null;
 
   private isMuted = false;
+   private masterVol = 0.45;
+  private engineVol = 1.0;
+  private rainVol = 1.0;
+
   private isInitialized = false;
 
   public init() {
