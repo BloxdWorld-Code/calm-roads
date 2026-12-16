@@ -54,13 +54,13 @@ Drive freely along an infinite winding highway through rolling alpine meadows, r
 ## 🚀 Running Locally
 
 ```bash
-# Install dependencies
+ Install dependencies
 npm install
 
-# Start the development server
+ Start the development server
 npm run dev
 
-# Build for production
+ Build for production
 npm run build
 ```
 
