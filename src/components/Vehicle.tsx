@@ -80,13 +80,12 @@ export const Vehicle: React.FC<VehicleProps> = ({
   const state = useRef({
     pos: initialSpawn.pos.clone(),
     heading: initialSpawn.heading,
+    camHeading: initialSpawn.heading,
     speed: 0,
     steerAngle: 0,
     wheelSpin: 0,
     distance: 0,
     bounceVel: new THREE.Vector3(0, 0, 0),
-        camHeading: initialSpawn.heading,
-
     telemetryTimer: 0,
     keys: { w: false, a: false, s: false, d: false, space: false },
   });
@@ -108,15 +107,15 @@ export const Vehicle: React.FC<VehicleProps> = ({
   }, [blinkerMode]);
   useEffect(() => {
     camera.position.set(
-      state.current.pos.x + Math.sin(state.current.heading) * 6.8,
-      state.current.pos.y + 2.0,
-      state.current.pos.z + Math.cos(state.current.heading) * 6.8
+      state.current.pos.x + Math.sin(state.current.heading) * 7.2,
+      state.current.pos.y + 2.05,
+      state.current.pos.z + Math.cos(state.current.heading) * 7.2
     );
-    state.current.camPos.copy(camera.position);
+    state.current.camHeading = state.current.heading;
     camera.lookAt(
-      state.current.pos.x - Math.sin(state.current.heading) * 12,
-      state.current.pos.y + 0.65,
-      state.current.pos.z - Math.cos(state.current.heading) * 12
+      state.current.pos.x - Math.sin(state.current.heading) * 14,
+      state.current.pos.y + 0.75,
+      state.current.pos.z - Math.cos(state.current.heading) * 14
     );
 
     const resetToRoad = () => {
@@ -128,6 +127,7 @@ export const Vehicle: React.FC<VehicleProps> = ({
 
       state.current.pos.set(lanePos.x, lanePos.y + 0.50, z);
       state.current.heading = Math.atan2(-tangent.x, -tangent.z);
+      state.current.camHeading = state.current.heading;
       state.current.speed = 0;
       state.current.steerAngle = 0;
       state.current.bounceVel.set(0, 0, 0);
@@ -312,7 +312,6 @@ export const Vehicle: React.FC<VehicleProps> = ({
       if (wheel) wheel.rotation.x = s.wheelSpin;
     });
 
-       // Smooth only the camera's follow-heading so distance to the car is 100% locked (zero forward/back jiggle)
     const headingSmooth = 1 - Math.exp(-7 * dt);
     let headingDiff = s.heading - s.camHeading;
     while (headingDiff > Math.PI) headingDiff -= Math.PI * 2;
@@ -334,19 +333,6 @@ export const Vehicle: React.FC<VehicleProps> = ({
         s.pos.z - Math.cos(s.camHeading) * 14
       );
     } else if (cameraMode === 'hood') {
-      const hoodHeight = vehicleType === 'van' ? 1.48 : 1.18;
-      camera.position.set(
-        s.pos.x - Math.sin(s.heading) * 0.65,
-        s.pos.y + hoodHeight,
-        s.pos.z - Math.cos(s.heading) * 0.65
-      );
-      camera.lookAt(
-        s.pos.x - Math.sin(s.heading) * 24,
-        s.pos.y + hoodHeight - 0.15,
-        s.pos.z - Math.cos(s.heading) * 24
-      );
-    }
- else if (cameraMode === 'hood') {
       const hoodHeight = vehicleType === 'van' ? 1.48 : 1.18;
       camera.position.set(
         s.pos.x - Math.sin(s.heading) * 0.65,
