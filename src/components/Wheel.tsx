@@ -47,8 +47,8 @@ export const Wheel: React.FC<WheelProps> = ({ wheelRef, steerRef, position, isLe
           <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.25} />
         </mesh>
 
-        {/* Outer Silver Rim Lip */}
-        <mesh position={[sideSign * 0.142, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+        {/* Outer Silver Rim Lip (Rotated on Y so it sits flush with the tire face) */}
+        <mesh position={[sideSign * 0.142, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
           <torusGeometry args={[0.235, 0.018, 8, 24]} />
           <meshStandardMaterial color="#e2e8f0" metalness={0.9} roughness={0.15} />
         </mesh>
