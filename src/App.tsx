@@ -208,7 +208,12 @@ export function App() {
   };
 
   const handleTelemetry = useCallback((speed: number, distance: number, x: number, z: number, heading: number) => {
-    setCarPose({ x, z, heading });
+    setCarPose((prev) => {
+      if (Math.abs(prev.z - z) < 2 && Math.abs(prev.x - x) < 2 && Math.abs(prev.heading - heading) < 0.05) {
+        return prev;
+      }
+      return { x, z, heading };
+    });
     setGameState((prev) => {
       if (prev.speed === speed && Math.abs(prev.distance - distance) < 0.05) return prev;
       return { ...prev, speed, distance };
