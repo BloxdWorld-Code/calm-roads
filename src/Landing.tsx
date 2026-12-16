@@ -33,7 +33,7 @@ export const Landing: React.FC<LandingProps> = ({
     { id: 'forest', label: 'Alpine Forest' },
     { id: 'desert', label: 'Red Canyon' },
     { id: 'snow', label: 'Snowy Tundra' },
-   { id: 'city', label: 'Metro City' },
+    { id: 'city', label: 'Metro City' },
   ];
 
   return (
@@ -41,7 +41,7 @@ export const Landing: React.FC<LandingProps> = ({
       {/* Top Version & Tag Pill */}
       <div className="flex flex-wrap items-center justify-center gap-2.5 mt-1">
         <span className="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-medium tracking-widest uppercase">
-          v0.2.1 Live
+          v0.2.2 Live
         </span>
         <div className="flex items-center gap-1.5 text-xs uppercase tracking-[0.25em] text-white/80">
           <Sparkles size={13} className="text-amber-300" />
@@ -55,17 +55,16 @@ export const Landing: React.FC<LandingProps> = ({
           Calm Roads
         </h1>
         <p className="mt-3 text-sm text-white/80 font-light tracking-wide leading-relaxed">
-          An endless procedural highway through golden valleys, red canyons, and snowy peaks. No timers. No traffic. Just drive.
+          An endless procedural highway through golden valleys, red canyons, snowy peaks, and neon cityscapes. No timers. Just drive.
         </p>
 
-        {/* v0.2.1 Release Notes Pill */}
+        {/* v0.2.2 Release Notes Pill */}
         <div className="mt-4 px-4 py-2 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 text-[11px] text-white/85 tracking-wide">
-          <span className="text-amber-300 font-medium">New in v0.2.1:</span> 4-Wheel Hill Suspension • Q/E Blinkers • Live Mini-Map • Zen Photo Mode • Pedals &amp; Wheel Controls
+          <span className="text-amber-300 font-medium">New in v0.2.2:</span> Wet Rain Asphalt Reflections • Glowing City Windows • L Headlight Toggle • Hood Rain Streaks • Live Biome Pill
         </div>
 
         {/* Quick Setup Selectors */}
         <div className="mt-6 flex flex-col gap-2.5 w-full max-w-md">
-          {/* Vehicle Selector */}
           <div className="flex justify-center gap-1.5 bg-black/45 backdrop-blur-md p-1.5 rounded-2xl border border-white/15">
             {vehicles.map((v) => (
               <button
@@ -82,7 +81,6 @@ export const Landing: React.FC<LandingProps> = ({
             ))}
           </div>
 
-          {/* Biome Selector */}
           <div className="flex flex-wrap justify-center gap-1.5 bg-black/45 backdrop-blur-md p-1.5 rounded-2xl border border-white/15">
             {biomes.map((b) => (
               <button
@@ -99,7 +97,6 @@ export const Landing: React.FC<LandingProps> = ({
             ))}
           </div>
 
-          {/* Control Input Selector */}
           <div className="flex justify-center gap-1.5 bg-black/45 backdrop-blur-md p-1.5 rounded-2xl border border-white/15">
             <button
               onClick={() => onSelectControlMode('keyboard')}
@@ -139,6 +136,7 @@ export const Landing: React.FC<LandingProps> = ({
       {/* Bottom Controls Hint */}
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-white/70 tracking-wider">
         <span><strong className="text-white font-medium">WASD / Arrows</strong> Drive</span>
+        <span><strong className="text-white font-medium">L</strong> Lights</span>
         <span><strong className="text-white font-medium">Q / E</strong> Blinkers</span>
         <span><strong className="text-white font-medium">P</strong> Photo Mode</span>
         <span><strong className="text-white font-medium">R</strong> Reset Road</span>
