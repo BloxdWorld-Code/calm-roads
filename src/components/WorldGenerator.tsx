@@ -7,6 +7,9 @@ import {
   getRoadTangent,
   getTerrainHeight,
   getTerrainTexture,
+  getCityBuildingTexture,
+  TimeOfDay,
+  WeatherType,
 } from '../utils/procedural';
 import { BiomeType, getActiveBiome, getBiomeColor } from '../utils/biomes';
 
@@ -16,14 +19,18 @@ const SEGMENTS_Z = 60;
 const SEGMENTS_X = 80;
 const RENDER_DISTANCE = 8;
 
-const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = ({
-  chunkIndex,
-  selectedBiome,
-}) => {
+const WorldChunk: React.FC<{
+  chunkIndex: number;
+  selectedBiome: BiomeType;
+  weather: WeatherType;
+  timeOfDay: TimeOfDay;
+}> = ({ chunkIndex, selectedBiome, weather, timeOfDay }) => {
   const startZ = -chunkIndex * CHUNK_LENGTH;
   const asphaltTex = useMemo(() => getAsphaltTexture(), []);
   const biome = useMemo(() => getActiveBiome(selectedBiome, startZ), [selectedBiome, startZ]);
   const terrainTex = useMemo(() => getTerrainTexture(biome.id), [biome.id]);
+  const isNightOrSunset = timeOfDay === 'night' || timeOfDay === 'sunset';
+  const buildingTex = useMemo(() => getCityBuildingTexture(isNightOrSunset), [isNightOrSunset]);
 
   const {
     roadGeo,
@@ -245,7 +252,11 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
   return (
     <group>
       <mesh geometry={roadGeo} receiveShadow>
-        <meshStandardMaterial map={asphaltTex} roughness={0.82} metalness={0.08} />
+        <meshStandardMaterial
+          map={asphaltTex}
+          roughness={weather === 'rain' ? 0.18 : 0.82}
+          metalness={weather === 'rain' ? 0.45 : 0.08}
+        />
       </mesh>
 
       <mesh geometry={lineGeo}>
@@ -266,7 +277,14 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
       {buildingMatrices.length > 0 && (
         <instancedMesh ref={buildingRef} args={[undefined, undefined, buildingMatrices.length]} castShadow receiveShadow>
           <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial color="#334155" metalness={0.55} roughness={0.35} />
+          <meshStandardMaterial
+            map={buildingTex}
+            emissiveMap={isNightOrSunset ? buildingTex : undefined}
+            emissive={isNightOrSunset ? '#fef08a' : '#000000'}
+            emissiveIntensity={isNightOrSunset ? 0.65 : 0}
+            roughness={0.35}
+            metalness={0.5}
+          />
         </instancedMesh>
       )}
 
@@ -357,10 +375,12 @@ const WorldChunk: React.FC<{ chunkIndex: number; selectedBiome: BiomeType }> = (
   );
 };
 
-export const WorldGenerator: React.FC<{ carZ: number; selectedBiome: BiomeType }> = ({
-  carZ,
-  selectedBiome,
-}) => {
+export const WorldGenerator: React.FC<{
+  carZ: number;
+  selectedBiome: BiomeType;
+  weather: WeatherType;
+  timeOfDay: TimeOfDay;
+}> = ({ carZ, selectedBiome, weather, timeOfDay }) => {
   const [currentChunk, setCurrentChunk] = useState(0);
 
   useFrame(() => {
@@ -370,7 +390,15 @@ export const WorldGenerator: React.FC<{ carZ: number; selectedBiome: BiomeType }
 
   const chunks: Array<React.ReactNode> = [];
   for (let i = currentChunk - 4; i <= currentChunk + RENDER_DISTANCE; i++) {
-    chunks.push(<WorldChunk key={`${i}-${selectedBiome}`} chunkIndex={i} selectedBiome={selectedBiome} />);
+    chunks.push(
+      <WorldChunk
+        key={`${i}-${selectedBiome}`}
+        chunkIndex={i}
+        selectedBiome={selectedBiome}
+        weather={weather}
+        timeOfDay={timeOfDay}
+      />
+    );
   }
 
   return <group>{chunks}</group>;
