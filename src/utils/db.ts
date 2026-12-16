@@ -3,13 +3,37 @@ import { TimeOfDay, VehicleType, WeatherType } from './procedural';
 import { TrafficDensity } from '../components/Traffic';
 
 export interface AudioMix {
-  master: number; // 0 to 1
-  engine: number; // 0 to 1
-  rain: number;   // 0 to 1
+  master: number;
+  engine: number;
+  rain: number;
 }
 
+export interface CarCustomization {
+  paintColor: string;
+  accentColor: string;
+  finish: 'gloss' | 'matte' | 'chrome';
+  rimColor: string;
+  tireScale: number;
+  plateText: string;
+  rideHeight: number;
+  headlightColor: string;
+  underglowColor: string;
+}
+
+export const DEFAULT_CAR_CUSTOMIZATION: CarCustomization = {
+  paintColor: '#f8fafc',
+  accentColor: '#0f172a',
+  finish: 'gloss',
+  rimColor: '#cbd5e1',
+  tireScale: 1.0,
+  plateText: 'CALM 01',
+  rideHeight: 0,
+  headlightColor: '#fef08a',
+  underglowColor: 'none',
+};
+
 export interface WorldSave {
-  slug: string; // e.g., "@alpine-sunset"
+  slug: string;
   name: string;
   updatedAt: number;
   biome: BiomeType;
@@ -18,12 +42,11 @@ export interface WorldSave {
   traffic: TrafficDensity;
   vehicle: VehicleType;
   paintColor: string;
-  // #2: Exact Resume-Where-You-Parked Coordinates
+  customization?: CarCustomization;
   posX: number;
   posZ: number;
   heading: number;
   distance: number;
-  // #10: Custom Audio Mix
   audio: AudioMix;
 }
 
@@ -32,6 +55,7 @@ export interface GaragePreset {
   name: string;
   vehicle: VehicleType;
   paintColor: string;
+  customization?: CarCustomization;
   createdAt: number;
 }
 
@@ -89,7 +113,6 @@ export function setUrlWorldSlug(slug: string, isPlayRoute: boolean) {
   window.history.replaceState({}, '', url);
 }
 
-// --- #1 & #2 & #10: Worlds Store ---
 export async function saveWorld(world: WorldSave): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -133,7 +156,6 @@ export async function deleteWorld(slug: string): Promise<void> {
   });
 }
 
-// --- #3: Garage Store ---
 export async function saveGaragePreset(preset: GaragePreset): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -167,7 +189,6 @@ export async function deleteGaragePreset(id: string): Promise<void> {
   });
 }
 
-// --- #4: Zen Photo Mode Gallery Store ---
 export async function savePhoto(photo: SavedPhoto): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
