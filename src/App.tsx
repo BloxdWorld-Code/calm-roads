@@ -24,7 +24,7 @@ import {
   FolderHeart,
   Aperture,
   Wrench,
-Trophy,
+  Trophy,
 } from 'lucide-react';
 import * as THREE from 'three';
 import { WorldGenerator } from './components/WorldGenerator';
@@ -33,6 +33,7 @@ import { MiniMap, TouchControls } from './components/ControlsOverlay';
 import { Traffic, TrafficDensity, TrafficCollider } from './components/Traffic';
 import { SaveHubModal } from './components/SaveHubModal';
 import { Garage } from './components/Garage';
+import { AchievementToastTracker, AchievementsModal } from './components/Achievements';
 import { Landing } from './Landing';
 import { CameraMode, GameState, TimeOfDay, VehicleType, WeatherType } from './utils/procedural';
 import { BiomeType, getActiveBiome } from './utils/biomes';
@@ -49,7 +50,6 @@ import {
   setUrlWorldSlug,
 } from './utils/db';
 import { soundEngine } from './utils/sound';
-import { AchievementToastTracker, AchievementsModal } from './components/Achievements';
 const PAINT_COLORS = [
   { name: 'Glacier White', hex: '#f8fafc' },
   { name: 'Sunset Copper', hex: '#ea580c' },
@@ -176,7 +176,6 @@ export function App() {
   });
   const [photoFlash, setPhotoFlash] = useState(false);
 
-
   const [carPose, setCarPose] = useState({ x: 0, z: 0, heading: 0 });
   const [muted, setMuted] = useState(false);
   const [photoMode, setPhotoMode] = useState(false);
@@ -207,7 +206,6 @@ export function App() {
     paintColor: '#f8fafc',
     biome: 'auto',
   });
-
   const applyWorldSave = useCallback((w: WorldSave) => {
     setWorldSlug(w.slug);
     setWorldName(w.name);
@@ -238,6 +236,7 @@ export function App() {
       distance: w.distance,
     });
   }, []);
+
   useEffect(() => {
     const initialSlug = getUrlWorldSlug() || '@zen-drive';
     setUrlWorldSlug(initialSlug, isPlaying);
@@ -274,7 +273,6 @@ export function App() {
     }, 3000);
     return () => clearInterval(timer);
   }, [isPlaying, buildCurrentWorldSave]);
-
   useEffect(() => {
     const onPopState = () => {
       setIsPlaying(window.location.pathname.includes('/play') || window.location.hash === '#/play');
@@ -375,7 +373,6 @@ export function App() {
   const times: Array<TimeOfDay> = ['morning', 'sunset', 'night'];
   const weathers: Array<WeatherType> = ['clear', 'foggy', 'rain'];
   const trafficLevels: Array<TrafficDensity> = ['off', 'light', 'busy'];
-
   return (
     <div className="relative w-full h-full select-none font-sans text-white">
       <Canvas
@@ -416,8 +413,8 @@ export function App() {
         />
         {isPlaying && (gameState.cameraMode === 'orbit' || photoMode) && <OrbitControls />}
       </Canvas>
-      {photoFlash && <div className="pointer-events-none fixed inset-0 z-50 bg-white/80 transition-opacity" />}
 
+      {photoFlash && <div className="pointer-events-none fixed inset-0 z-50 bg-white/80 transition-opacity" />}
       <Garage
         isOpen={showGarage}
         onClose={() => setShowGarage(false)}
@@ -429,7 +426,8 @@ export function App() {
           setGameState((p) => ({ ...p, paintColor: next.paintColor }));
         }}
       />
-            <AchievementsModal
+
+      <AchievementsModal
         isOpen={showAchievements}
         onClose={() => setShowAchievements(false)}
         distanceKm={gameState.distance}
@@ -472,7 +470,6 @@ export function App() {
           soundEngine.setMix(mix.master, mix.engine, mix.rain);
         }}
       />
-
       {!isPlaying && (
         <Landing
           selectedVehicle={gameState.vehicle}
@@ -503,6 +500,7 @@ export function App() {
           </button>
         </div>
       )}
+
       {isPlaying && !photoMode && (
         <>
           {(gameState.cameraMode === 'hood' || gameState.cameraMode === 'cockpit') && gameState.weather === 'rain' && (
@@ -562,6 +560,7 @@ export function App() {
                   </p>
                 </div>
               </div>
+
               <div className="flex flex-col items-end gap-3">
                 <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 bg-black/35 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl border border-white/15">
                   <div className="hidden sm:flex items-center gap-1.5 px-1.5">
@@ -617,19 +616,21 @@ export function App() {
                   ))}
 
                   <div className="w-px h-5 bg-white/15 mx-0.5" />
-                  <button
-                    onClick={() => setShowGarage(true)}
-                    className="p-2 rounded-xl hover:bg-white/10 text-amber-200 transition"
-                    title="Tuning Garage & Car Customizer"
-                  >
-                    <Wrench size={18} />
-                  </button>
+
                   <button
                     onClick={() => setShowAchievements(true)}
                     className="p-2 rounded-xl hover:bg-white/10 text-amber-200 transition"
                     title="Driver Achievements & Milestones"
                   >
                     <Trophy size={18} />
+                  </button>
+
+                  <button
+                    onClick={() => setShowGarage(true)}
+                    className="p-2 rounded-xl hover:bg-white/10 text-amber-200 transition"
+                    title="Tuning Garage & Car Customizer"
+                  >
+                    <Wrench size={18} />
                   </button>
 
                   <button
@@ -721,10 +722,9 @@ export function App() {
                           {level}
                         </button>
                       ))}
-                      
-
                     </div>
-                                      <span className="text-[11px] uppercase tracking-widest text-white/60 px-1 mt-1.5">
+
+                    <span className="text-[11px] uppercase tracking-widest text-white/60 px-1 mt-1.5">
                       Achievement Toasts
                     </span>
                     <button
@@ -745,12 +745,10 @@ export function App() {
                   </div>
                 )}
 
-                  </div>
-                )}
-
                 {showMiniMap && <MiniMap carX={carPose.x} carZ={carPose.z} carHeading={carPose.heading} />}
               </div>
             </div>
+
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="bg-black/35 backdrop-blur-md px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl border border-white/15 flex items-baseline gap-4 sm:gap-6">
                 <div>
