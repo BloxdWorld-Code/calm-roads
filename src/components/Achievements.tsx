@@ -111,7 +111,8 @@ export const AchievementToastTracker: React.FC<AchievementTrackerProps> = ({
   const current = toastQueue[0];
 
   return (
-    <div className="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 animate-bounce">
+    <div className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 transition-all duration-300">
+
       <div className="flex items-center gap-3.5 bg-slate-900/90 backdrop-blur-md border border-amber-300/50 px-5 py-3 rounded-2xl shadow-2xl text-white">
         <span className="text-2xl">{current.badge}</span>
         <div>
