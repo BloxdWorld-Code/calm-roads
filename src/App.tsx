@@ -721,7 +721,10 @@ export function App() {
                           {level}
                         </button>
                       ))}
-                                        <span className="text-[11px] uppercase tracking-widest text-white/60 px-1 mt-1.5">
+                      
+
+                    </div>
+                                      <span className="text-[11px] uppercase tracking-widest text-white/60 px-1 mt-1.5">
                       Achievement Toasts
                     </span>
                     <button
@@ -742,7 +745,6 @@ export function App() {
                   </div>
                 )}
 
-                    </div>
                   </div>
                 )}
 
