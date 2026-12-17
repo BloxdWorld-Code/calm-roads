@@ -8,10 +8,14 @@ import {
   getRoadPoint,
   getRoadTangent,
 } from '../utils/procedural';
+import { BiomeType, getActiveBiome } from '../utils/biomes';
 import { CamperVanBody, PickupTruckBody } from './Van';
 import { SmoothCoupeBody } from './CarModels';
 import { Wheel } from './Wheel';
 import { LicensePlate } from './LicensePlate';
+import { InteriorCockpit } from './InteriorCockpit';
+import { DriftMarks, TireTrackEmitter } from './DriftMarks';
+import { ExhaustSmoke } from './ExhaustSmoke';
 import { solveVehicleSuspension } from '../utils/suspension';
 import { CarCustomization, DEFAULT_CAR_CUSTOMIZATION } from '../utils/db';
 import { TrafficCollider } from './Traffic';
@@ -36,6 +40,7 @@ interface VehicleProps {
   paused: boolean;
   cameraMode: CameraMode;
   timeOfDay: TimeOfDay;
+  selectedBiome: BiomeType;
   headlightsOn: boolean;
   onToggleHeadlights: () => void;
   vehicleType: VehicleType;
@@ -46,10 +51,13 @@ interface VehicleProps {
   collidersRef: React.MutableRefObject<Array<TrafficCollider>>;
   onUpdateTelemetry: (speedKmh: number, distanceKm: number, x: number, z: number, heading: number) => void;
 }
+
 export const Vehicle: React.FC<VehicleProps> = ({
   autoDrive,
   paused,
   cameraMode,
+  timeOfDay,
+  selectedBiome,
   headlightsOn,
   onToggleHeadlights,
   vehicleType,
@@ -67,10 +75,20 @@ export const Vehicle: React.FC<VehicleProps> = ({
   const [braking, setBraking] = useState(false);
   const [blinkerMode, setBlinkerMode] = useState<'none' | 'left' | 'right'>('none');
   const [blinkOn, setBlinkOn] = useState(false);
+  const [cockpitSteer, setCockpitSteer] = useState(0);
+  const [cockpitSpeed, setCockpitSpeed] = useState(0);
   const { camera } = useThree();
 
   const toggleHeadlightsRef = useRef(onToggleHeadlights);
   toggleHeadlightsRef.current = onToggleHeadlights;
+
+  const trackEmitterRef = useRef<TireTrackEmitter>({
+    active: false,
+    x: 0,
+    z: 0,
+    heading: 0,
+    offRoad: false,
+  });
 
   const leftLightTarget = useMemo(() => {
     const obj = new THREE.Object3D();
@@ -282,6 +300,18 @@ export const Vehicle: React.FC<VehicleProps> = ({
     const targetChassisY = susp.chassisY + customization.rideHeight + tireLift;
     s.pos.y = THREE.MathUtils.lerp(s.pos.y, targetChassisY, suspSmooth);
 
+    // Update #8 DriftMarks / Tire Track Emitter
+    const distFromRoad = Math.abs(s.pos.x - getRoadPoint(s.pos.z).x);
+    const isOffRoad = distFromRoad > 6.8;
+    const isDrifting =
+      Math.abs(s.speed) > 6 &&
+      (isOffRoad || s.keys.space || (Math.abs(s.steerAngle) > 0.28 && Math.abs(s.speed) > 15));
+    trackEmitterRef.current.active = isDrifting;
+    trackEmitterRef.current.x = s.pos.x;
+    trackEmitterRef.current.z = s.pos.z;
+    trackEmitterRef.current.heading = s.heading;
+    trackEmitterRef.current.offRoad = isOffRoad;
+
     if (carRef.current) {
       carRef.current.position.copy(s.pos);
       carRef.current.rotation.order = 'YXZ';
@@ -344,23 +374,29 @@ export const Vehicle: React.FC<VehicleProps> = ({
         s.pos.y + hoodHeight - 0.15,
         s.pos.z - Math.cos(s.heading) * 24
       );
+    } else if (cameraMode === 'cockpit' && carRef.current) {
+      const eyeLocal = new THREE.Vector3(-0.36, vehicleType === 'van' ? 1.32 : 1.06, -0.18);
+      const lookLocal = new THREE.Vector3(-0.36, vehicleType === 'van' ? 1.24 : 0.99, -18);
+      camera.position.copy(eyeLocal.applyMatrix4(carRef.current.matrixWorld));
+      camera.lookAt(lookLocal.applyMatrix4(carRef.current.matrixWorld));
+    }
+
+    if (cameraMode === 'cockpit') {
+      setCockpitSteer(s.steerAngle);
     }
 
     s.telemetryTimer += dt;
     if (s.telemetryTimer >= 0.25) {
       s.telemetryTimer = 0;
-      onUpdateTelemetry(
-        Math.abs(Math.round(s.speed * 3.6)),
-        s.distance / 1000,
-        s.pos.x,
-        s.pos.z,
-        s.heading
-      );
+      const kmh = Math.abs(Math.round(s.speed * 3.6));
+      setCockpitSpeed(kmh);
+      onUpdateTelemetry(kmh, s.distance / 1000, s.pos.x, s.pos.z, s.heading);
     }
   });
   const leftBlinkerLit = blinkerMode === 'left' && blinkOn;
   const rightBlinkerLit = blinkerMode === 'right' && blinkOn;
   const activePaint = customization.paintColor || paintColor;
+  const activeBiomeId = getActiveBiome(selectedBiome, state.current.pos.z).id;
 
   const wheelConfigs: Array<{ pos: [number, number, number] }> = [
     { pos: [-0.98, 0.14, -1.38] },
@@ -370,97 +406,124 @@ export const Vehicle: React.FC<VehicleProps> = ({
   ];
 
   return (
-    <group ref={carRef}>
-      <group ref={bodyRef}>
-        {vehicleType === 'van' && (
-          <CamperVanBody paintColor={activePaint} headlightsOn={headlightsOn} braking={braking} />
-        )}
-        {vehicleType === 'pickup' && (
-          <PickupTruckBody paintColor={activePaint} headlightsOn={headlightsOn} braking={braking} />
-        )}
-        {vehicleType === 'coupe' && (
-          <SmoothCoupeBody
-            paintColor={activePaint}
-            accentColor={customization.accentColor}
-            finish={customization.finish}
-            headlightsOn={headlightsOn}
-            headlightColor={customization.headlightColor}
-            braking={braking}
-          />
-        )}
+    <>
+      <DriftMarks emitterRef={trackEmitterRef} />
+      <ExhaustSmoke
+        carPos={state.current.pos}
+        carHeading={state.current.heading}
+        speedKmh={cockpitSpeed}
+        vehicleType={vehicleType}
+        biome={activeBiomeId}
+        timeOfDay={timeOfDay}
+      />
 
-        <LicensePlate
-          text={customization.plateText}
-          position={vehicleType === 'van' ? [0, 0.45, 2.38] : [0, 0.42, 2.22]}
-        />
+      <group ref={carRef}>
+        <group ref={bodyRef}>
+          {cameraMode !== 'cockpit' && (
+            <>
+              {vehicleType === 'van' && (
+                <CamperVanBody paintColor={activePaint} headlightsOn={headlightsOn} braking={braking} />
+              )}
+              {vehicleType === 'pickup' && (
+                <PickupTruckBody paintColor={activePaint} headlightsOn={headlightsOn} braking={braking} />
+              )}
+              {vehicleType === 'coupe' && (
+                <SmoothCoupeBody
+                  paintColor={activePaint}
+                  accentColor={customization.accentColor}
+                  finish={customization.finish}
+                  headlightsOn={headlightsOn}
+                  headlightColor={customization.headlightColor}
+                  braking={braking}
+                />
+              )}
+            </>
+          )}
 
-        {customization.underglowColor !== 'none' && (
-          <pointLight
-            position={[0, 0.08, 0]}
-            color={customization.underglowColor}
-            intensity={8}
-            distance={5}
-          />
-        )}
-
-        <mesh position={[-0.94, 0.42, -2.22]}>
-          <boxGeometry args={[0.14, 0.1, 0.06]} />
-          <meshBasicMaterial color={leftBlinkerLit ? '#fbbf24' : '#78350f'} />
-        </mesh>
-        <mesh position={[-0.94, 0.46, 2.22]}>
-          <boxGeometry args={[0.14, 0.1, 0.06]} />
-          <meshBasicMaterial color={leftBlinkerLit ? '#fbbf24' : '#78350f'} />
-        </mesh>
-        <mesh position={[0.94, 0.42, -2.22]}>
-          <boxGeometry args={[0.14, 0.1, 0.06]} />
-          <meshBasicMaterial color={rightBlinkerLit ? '#fbbf24' : '#78350f'} />
-        </mesh>
-        <mesh position={[0.94, 0.46, 2.22]}>
-          <boxGeometry args={[0.14, 0.1, 0.06]} />
-          <meshBasicMaterial color={rightBlinkerLit ? '#fbbf24' : '#78350f'} />
-        </mesh>
-
-        {headlightsOn && (
-          <>
-            <primitive object={leftLightTarget} />
-            <primitive object={rightLightTarget} />
-            <spotLight
-              position={[-0.65, 0.5, -2.3]}
-              target={leftLightTarget}
-              angle={0.48}
-              penumbra={0.5}
-              intensity={140}
-              distance={95}
-              color={customization.headlightColor}
+          {cameraMode === 'cockpit' && (
+            <InteriorCockpit
+              vehicleType={vehicleType}
+              paintColor={activePaint}
+              accentColor={customization.accentColor}
+              steerAngle={cockpitSteer}
+              speedKmh={cockpitSpeed}
+              headlightsOn={headlightsOn}
             />
-            <spotLight
-              position={[0.65, 0.5, -2.3]}
-              target={rightLightTarget}
-              angle={0.48}
-              penumbra={0.5}
-              intensity={140}
-              distance={95}
-              color={customization.headlightColor}
+          )}
+
+          <LicensePlate
+            text={customization.plateText}
+            position={vehicleType === 'van' ? [0, 0.45, 2.38] : [0, 0.42, 2.22]}
+          />
+
+          {customization.underglowColor !== 'none' && (
+            <pointLight
+              position={[0, 0.08, 0]}
+              color={customization.underglowColor}
+              intensity={8}
+              distance={5}
             />
-          </>
-        )}
+          )}
+
+          <mesh position={[-0.94, 0.42, -2.22]}>
+            <boxGeometry args={[0.14, 0.1, 0.06]} />
+            <meshBasicMaterial color={leftBlinkerLit ? '#fbbf24' : '#78350f'} />
+          </mesh>
+          <mesh position={[-0.94, 0.46, 2.22]}>
+            <boxGeometry args={[0.14, 0.1, 0.06]} />
+            <meshBasicMaterial color={leftBlinkerLit ? '#fbbf24' : '#78350f'} />
+          </mesh>
+          <mesh position={[0.94, 0.42, -2.22]}>
+            <boxGeometry args={[0.14, 0.1, 0.06]} />
+            <meshBasicMaterial color={rightBlinkerLit ? '#fbbf24' : '#78350f'} />
+          </mesh>
+          <mesh position={[0.94, 0.46, 2.22]}>
+            <boxGeometry args={[0.14, 0.1, 0.06]} />
+            <meshBasicMaterial color={rightBlinkerLit ? '#fbbf24' : '#78350f'} />
+          </mesh>
+
+          {headlightsOn && (
+            <>
+              <primitive object={leftLightTarget} />
+              <primitive object={rightLightTarget} />
+              <spotLight
+                position={[-0.65, 0.5, -2.3]}
+                target={leftLightTarget}
+                angle={0.48}
+                penumbra={0.5}
+                intensity={140}
+                distance={95}
+                color={customization.headlightColor}
+              />
+              <spotLight
+                position={[0.65, 0.5, -2.3]}
+                target={rightLightTarget}
+                angle={0.48}
+                penumbra={0.5}
+                intensity={140}
+                distance={95}
+                color={customization.headlightColor}
+              />
+            </>
+          )}
+        </group>
+
+        {wheelConfigs.map((w, idx) => (
+          <Wheel
+            key={idx}
+            position={w.pos}
+            isLeft={idx % 2 === 0}
+            rimColor={customization.rimColor}
+            tireScale={customization.tireScale}
+            steerRef={(el) => {
+              steerPivotRefs.current[idx] = el;
+            }}
+            wheelRef={(el) => {
+              wheelRefs.current[idx] = el;
+            }}
+          />
+        ))}
       </group>
-
-      {wheelConfigs.map((w, idx) => (
-        <Wheel
-          key={idx}
-          position={w.pos}
-          isLeft={idx % 2 === 0}
-          rimColor={customization.rimColor}
-          tireScale={customization.tireScale}
-          steerRef={(el) => {
-            steerPivotRefs.current[idx] = el;
-          }}
-          wheelRef={(el) => {
-            wheelRefs.current[idx] = el;
-          }}
-        />
-      ))}
-    </group>
+    </>
   );
 };
