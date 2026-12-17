@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { getRoadPoint, getTerrainHeight } from './procedural';
 
-const CHUNK_WIDTH = 900;
+const CHUNK_WIDTH = 1800;
 const CHUNK_LENGTH = 200;
-const SEGMENTS_X = 80;
+const SEGMENTS_X = 140;
 const SEGMENTS_Z = 60;
+
 
 const STEP_X = CHUNK_WIDTH / SEGMENTS_X;   // 11.25m
 const STEP_Z = CHUNK_LENGTH / SEGMENTS_Z; // 3.333m
