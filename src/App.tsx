@@ -561,7 +561,7 @@ export function App() {
                 </div>
               </div>
 
-              <div className="flex flex-col items-end gap-3">
+                            <div className="flex flex-col items-end gap-3 ml-auto">
                 <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 bg-black/35 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl border border-white/15">
                   <div className="hidden sm:flex items-center gap-1.5 px-1.5">
                     {PAINT_COLORS.map((c) => (
