@@ -24,6 +24,7 @@ import {
   FolderHeart,
   Aperture,
   Wrench,
+Trophy,
 } from 'lucide-react';
 import * as THREE from 'three';
 import { WorldGenerator } from './components/WorldGenerator';
@@ -48,6 +49,7 @@ import {
   setUrlWorldSlug,
 } from './utils/db';
 import { soundEngine } from './utils/sound';
+import { AchievementToastTracker, AchievementsModal } from './components/Achievements';
 const PAINT_COLORS = [
   { name: 'Glacier White', hex: '#f8fafc' },
   { name: 'Sunset Copper', hex: '#ea580c' },
@@ -163,7 +165,17 @@ export function App() {
   const [spawnOverride, setSpawnOverride] = useState<SpawnOverride | null>(null);
   const [showSaveHub, setShowSaveHub] = useState(false);
   const [showGarage, setShowGarage] = useState(false);
+  const [showAchievements, setShowAchievements] = useState(false);
+  const [achievementToasts, setAchievementToasts] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('calm-roads-show-toasts');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
   const [photoFlash, setPhotoFlash] = useState(false);
+
 
   const [carPose, setCarPose] = useState({ x: 0, z: 0, heading: 0 });
   const [muted, setMuted] = useState(false);
@@ -417,6 +429,24 @@ export function App() {
           setGameState((p) => ({ ...p, paintColor: next.paintColor }));
         }}
       />
+            <AchievementsModal
+        isOpen={showAchievements}
+        onClose={() => setShowAchievements(false)}
+        distanceKm={gameState.distance}
+      />
+
+      {isPlaying && (
+        <AchievementToastTracker
+          distanceKm={gameState.distance}
+          speedKmh={gameState.speed}
+          timeOfDay={gameState.timeOfDay}
+          weather={gameState.weather}
+          cameraMode={gameState.cameraMode}
+          activeBiomeId={getActiveBiome(gameState.biome, carPose.z).id}
+          showToasts={achievementToasts}
+        />
+      )}
+
       <SaveHubModal
         isOpen={showSaveHub}
         onClose={() => setShowSaveHub(false)}
@@ -594,6 +624,13 @@ export function App() {
                   >
                     <Wrench size={18} />
                   </button>
+                  <button
+                    onClick={() => setShowAchievements(true)}
+                    className="p-2 rounded-xl hover:bg-white/10 text-amber-200 transition"
+                    title="Driver Achievements & Milestones"
+                  >
+                    <Trophy size={18} />
+                  </button>
 
                   <button
                     onClick={() => setShowSaveHub(true)}
@@ -684,6 +721,27 @@ export function App() {
                           {level}
                         </button>
                       ))}
+                                        <span className="text-[11px] uppercase tracking-widest text-white/60 px-1 mt-1.5">
+                      Achievement Toasts
+                    </span>
+                    <button
+                      onClick={() => {
+                        const next = !achievementToasts;
+                        setAchievementToasts(next);
+                        try {
+                          localStorage.setItem('calm-roads-show-toasts', String(next));
+                        } catch {}
+                      }}
+                      className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs transition ${
+                        achievementToasts ? 'bg-white text-slate-950 font-medium' : 'bg-white/10 hover:bg-white/20'
+                      }`}
+                    >
+                      <span>Unlock Popups (Silent)</span>
+                      <span>{achievementToasts ? 'ON' : 'OFF'}</span>
+                    </button>
+                  </div>
+                )}
+
                     </div>
                   </div>
                 )}
