@@ -15,9 +15,9 @@ import {
 import { BiomeType, getActiveBiome, getBiomeColor } from '../utils/biomes';
 
 const CHUNK_LENGTH = 200;
-const CHUNK_WIDTH = 900;
+const CHUNK_WIDTH = 1800;
 const SEGMENTS_Z = 60;
-const SEGMENTS_X = 80;
+const SEGMENTS_X = 140;  
 const RENDER_DISTANCE = 8;
 
 const WorldChunk: React.FC<{
