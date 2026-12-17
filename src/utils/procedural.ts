@@ -6,7 +6,7 @@ const noise2D = createNoise2D();
 
 export type TimeOfDay = 'morning' | 'sunset' | 'night';
 export type WeatherType = 'clear' | 'foggy' | 'rain';
-export type CameraMode = 'chase' | 'hood' | 'orbit';
+export type CameraMode = 'chase' | 'hood' | 'cockpit' | 'orbit';
 export type VehicleType = 'coupe' | 'van' | 'pickup';
 
 export interface GameState {
