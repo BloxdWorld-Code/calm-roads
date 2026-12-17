@@ -264,6 +264,7 @@ const WorldChunk: React.FC<{
       </mesh>
 
       <mesh geometry={terrainGeo} receiveShadow>
+              <Bridges startZ={startZ} chunkLength={CHUNK_LENGTH} />
         <meshStandardMaterial map={terrainTex} vertexColors roughness={0.92} side={THREE.DoubleSide} />
       </mesh>
 
