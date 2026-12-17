@@ -256,6 +256,18 @@ export const Vehicle: React.FC<VehicleProps> = ({
     s.pos.x += -Math.sin(s.heading) * s.speed * dt;
     s.pos.z += -Math.cos(s.heading) * s.speed * dt;
 
+    const boundaryRoad = getRoadPoint(s.pos.z);
+    const lateralOffset = s.pos.x - boundaryRoad.x;
+    const maxLateral = 840;
+    if (Math.abs(lateralOffset) > maxLateral) {
+      const sideSign = Math.sign(lateralOffset);
+      s.pos.x = boundaryRoad.x + sideSign * maxLateral;
+      const impactSpeed = Math.abs(s.speed);
+      s.bounceVel.set(-sideSign * Math.max(impactSpeed * 0.75, 10), 0, 0);
+      s.speed *= -0.35;
+      soundEngine.playCollisionBump(impactSpeed / 30);
+    }
+
     s.pos.x += s.bounceVel.x * dt;
     s.pos.z += s.bounceVel.z * dt;
     s.bounceVel.multiplyScalar(Math.pow(0.03, dt));
