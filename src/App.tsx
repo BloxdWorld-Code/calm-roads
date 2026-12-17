@@ -533,7 +533,7 @@ export function App() {
               controlMode === 'touch' ? 'pb-44 sm:pb-48' : ''
             }`}
           >
-            <div className="flex flex-wrap lg:flex-nowrap items-start justify-between gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex items-start gap-3">
                 <button
                   onClick={exitToLanding}
@@ -563,141 +563,26 @@ export function App() {
 
               <div className="flex flex-col items-end gap-3">
                 <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 bg-black/35 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl border border-white/15">
-                          <div
-            className={`pointer-events-none fixed inset-0 flex flex-col justify-between mobile-safe-hud sm:p-6 ${
-              controlMode === 'touch' ? 'pb-44 sm:pb-48' : ''
-            }`}
-          >
-            <div className="flex flex-wrap lg:flex-nowrap items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <button
-                  onClick={exitToLanding}
-                  className="pointer-events-auto p-2.5 rounded-2xl bg-black/35 hover:bg-black/50 backdrop-blur-md border border-white/15 transition"
-                  title="Back to Title Screen"
-                >
-                  <Home size={18} />
-                </button>
-                <div>
-                  <div className="flex items-center gap-2.5">
-                    <h1 className="text-xl sm:text-2xl font-light tracking-widest uppercase drop-shadow">
-                      Calm Roads
-                    </h1>
-                    <button
-                      onClick={() => setShowSaveHub(true)}
-                      className="pointer-events-auto px-2.5 py-0.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 text-xs font-medium tracking-wider transition"
-                      title="Manage Saved Worlds & Photos"
-                    >
-                      {worldSlug}
-                    </button>
+                  <div className="hidden sm:flex items-center gap-1.5 px-1.5">
+                    {PAINT_COLORS.map((c) => (
+                      <button
+                        key={c.hex}
+                        onClick={() => {
+                          setGameState((p) => ({ ...p, paintColor: c.hex }));
+                          setCustomization((prev) => ({ ...prev, paintColor: c.hex }));
+                        }}
+                        className={`w-4 h-4 rounded-full border transition-transform ${
+                          customization.paintColor === c.hex
+                            ? 'scale-125 border-white'
+                            : 'border-white/40 hover:scale-110'
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                        title={c.name}
+                      />
+                    ))}
                   </div>
-                  <p className="hidden md:block text-xs text-white/75 tracking-wider mt-0.5">
-                    WASD / Arrows • L Lights • Q/E Blinkers • P Photo Mode • R Reset
-                  </p>
-                </div>
-              </div>
 
-              <div className="flex flex-col items-end gap-3">
-                <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 bg-black/35 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl border border-white/15">
-                  {times.map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => {
-                        setGameState((p) => ({ ...p, timeOfDay: t }));
-                        setHeadlightsOn(t === 'night' || t === 'sunset');
-                      }}
-                      className={`p-2 rounded-xl transition ${gameState.timeOfDay === t ? 'bg-white/25' : 'hover:bg-white/10'}`}
-                      title={t}
-                    >
-                      {t === 'morning' && <Sun size={18} />}
-                      {t === 'sunset' && <Sunset size={18} />}
-                      {t === 'night' && <Moon size={18} />}
-                    </button>
-                  ))}
-
-                  <div className="w-px h-5 bg-white/15 mx-0.5" />
-
-                  {weathers.map((w) => (
-                    <button
-                      key={w}
-                      onClick={() => setGameState((p) => ({ ...p, weather: w }))}
-                      className={`p-2 rounded-xl transition ${gameState.weather === w ? 'bg-white/25' : 'hover:bg-white/10'}`}
-                      title={w}
-                    >
-                      {w === 'clear' && <Sparkles size={18} />}
-                      {w === 'foggy' && <CloudFog size={18} />}
-                      {w === 'rain' && <CloudRain size={18} />}
-                    </button>
-                  ))}
-
-                  <div className="w-px h-5 bg-white/15 mx-0.5" />
-
-                  <button
-                    onClick={() => setShowAchievements(true)}
-                    className="p-2 rounded-xl hover:bg-white/10 text-amber-200 transition"
-                    title="Driver Achievements & Milestones"
-                  >
-                    <Trophy size={18} />
-                  </button>
-
-                  <button
-                    onClick={() => setShowGarage(true)}
-                    className="p-2 rounded-xl hover:bg-white/10 text-amber-200 transition"
-                    title="Tuning Garage & Car Customizer"
-                  >
-                    <Wrench size={18} />
-                  </button>
-
-                  <button
-                    onClick={() => setShowSaveHub(true)}
-                    className="p-2 rounded-xl hover:bg-white/10 text-amber-200 transition"
-                    title="Saved Worlds & Photo Gallery"
-                  >
-                    <FolderHeart size={18} />
-                  </button>
-
-                  <button
-                    onClick={() => setHeadlightsOn((prev) => !prev)}
-                    className={`p-2 rounded-xl transition ${
-                      headlightsOn ? 'bg-amber-400/30 text-amber-200' : 'hover:bg-white/10'
-                    }`}
-                    title="Toggle Headlights (L)"
-                  >
-                    <Lightbulb size={18} />
-                  </button>
-
-                  <button
-                    onClick={() => setShowMiniMap((prev) => !prev)}
-                    className={`p-2 rounded-xl transition ${showMiniMap ? 'bg-white/25' : 'hover:bg-white/10'}`}
-                    title="Toggle Mini-Map"
-                  >
-                    <Map size={18} />
-                  </button>
-
-                  <button
-                    onClick={() => setPhotoMode(true)}
-                    className="p-2 rounded-xl hover:bg-white/10 transition"
-                    title="Zen Photo Mode (P)"
-                  >
-                    <Camera size={18} />
-                  </button>
-
-                  <button
-                    onClick={toggleMute}
-                    className={`p-2 rounded-xl transition ${muted ? 'bg-rose-500/35 text-rose-200' : 'hover:bg-white/10'}`}
-                    title={muted ? 'Unmute Sound' : 'Mute Sound'}
-                  >
-                    {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                  </button>
-
-                  <button
-                    onClick={() => setShowSettings((prev) => !prev)}
-                    className={`p-2 rounded-xl transition ${showSettings ? 'bg-white/25' : 'hover:bg-white/10'}`}
-                    title="Settings"
-                  >
-                    <Settings size={18} />
-                  </button>
-                </div>
-
+                  <div className="hidden sm:block w-px h-5 bg-white/15 mx-1" />
 
                   {times.map((t) => (
                     <button
