@@ -375,8 +375,11 @@ export const Vehicle: React.FC<VehicleProps> = ({
         s.pos.z - Math.cos(s.heading) * 24
       );
     } else if (cameraMode === 'cockpit' && carRef.current) {
-      const eyeLocal = new THREE.Vector3(-0.36, vehicleType === 'van' ? 1.32 : 1.06, -0.18);
-      const lookLocal = new THREE.Vector3(-0.36, vehicleType === 'van' ? 1.24 : 0.99, -18);
+      carRef.current.updateMatrixWorld(true);
+      const eyeY = vehicleType === 'van' ? 1.38 : 1.12;
+      const eyeZ = vehicleType === 'van' ? -0.22 : -0.12;
+      const eyeLocal = new THREE.Vector3(-0.42, eyeY, eyeZ);
+      const lookLocal = new THREE.Vector3(-0.42, eyeY - 0.12, -22);
       camera.position.copy(eyeLocal.applyMatrix4(carRef.current.matrixWorld));
       camera.lookAt(lookLocal.applyMatrix4(carRef.current.matrixWorld));
     }
